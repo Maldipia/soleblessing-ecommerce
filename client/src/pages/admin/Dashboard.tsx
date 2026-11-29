@@ -39,6 +39,7 @@ import {
   Search, RefreshCw, AlertTriangle, TrendingUp, Plus,
   Edit2, Trash2, X, Save, Eye, Settings, Tag,
   Download, QrCode, Copy, Database, History, Truck, DollarSign, CheckCircle, Users,
+  ScanLine, Ticket, Sparkles, Share2,
 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
@@ -2839,21 +2840,22 @@ export default function AdminDashboard() {
     }catch(err:any){toast.error("Save failed: "+(err.message||err));}
   };
 
+  // Sidebar grouped by operational module (section labels render in the sidebar)
   const NAV = [
-    {id:"overview" as Section, icon:LayoutDashboard, label:"Dashboard"},
-    {id:"scan"      as Section, icon:Truck,          label:"Scan Station"},
-    {id:"orders"    as Section, icon:ShoppingCart,   label:"Orders"},
-    {id:"customers" as Section, icon:Users,          label:"Customers"},
-    {id:"products"  as Section, icon:Package,        label:"Products & Inventory"},
-    {id:"intake"    as Section, icon:QrCode,         label:"Latest Inventory"},
-    {id:"reports"   as Section, icon:TrendingUp,     label:"Sales & Reports"},
-    {id:"promos"    as Section, icon:Tag,            label:"Vouchers & Promos"},
-    {id:"flash"     as Section, icon:Zap,            label:"Promotions"},
-    {id:"campaign"  as Section, icon:Tag,            label:"Shoe Cleaner Campaign"},
-    {id:"social"    as Section, icon:TrendingUp,     label:"Social Media"},
-    {id:"analytics" as Section, icon:BarChart3,      label:"Analytics"},
-    {id:"system"    as Section, icon:Database,       label:"System"},
-    {id:"settings"  as Section, icon:Settings,       label:"Settings"},
+    {id:"overview"  as Section, icon:LayoutDashboard, label:"Dashboard",             group:"Overview"},
+    {id:"analytics" as Section, icon:BarChart3,       label:"Analytics",             group:"Overview"},
+    {id:"orders"    as Section, icon:ShoppingCart,    label:"Orders",                group:"Sales & Orders"},
+    {id:"scan"      as Section, icon:ScanLine,        label:"Scan Station",          group:"Sales & Orders"},
+    {id:"customers" as Section, icon:Users,           label:"Customers",             group:"Sales & Orders"},
+    {id:"reports"   as Section, icon:DollarSign,      label:"Sales & Reports",       group:"Sales & Orders"},
+    {id:"intake"    as Section, icon:QrCode,          label:"Latest Inventory",      group:"Inventory"},
+    {id:"products"  as Section, icon:Package,         label:"Products & Inventory",  group:"Inventory"},
+    {id:"flash"     as Section, icon:Zap,             label:"Promotions",            group:"Marketing"},
+    {id:"promos"    as Section, icon:Ticket,          label:"Vouchers & Promos",     group:"Marketing"},
+    {id:"campaign"  as Section, icon:Sparkles,        label:"Shoe Cleaner Campaign", group:"Marketing"},
+    {id:"social"    as Section, icon:Share2,          label:"Social Media",          group:"Marketing"},
+    {id:"settings"  as Section, icon:Settings,        label:"Settings",              group:"System"},
+    {id:"system"    as Section, icon:Database,        label:"System",                group:"System"},
   ];
 
   // ─── Login ──────────────────────────────────────────────────────────────
@@ -2933,13 +2935,22 @@ export default function AdminDashboard() {
           </div>}
         </div>
         <nav className="flex-1 py-4 px-2">
-          {NAV.filter(n=>!isStaff||n.id==="intake"||n.id==="scan").map(n=>(
-            <button key={n.id} onClick={()=>setSection(n.id)}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg mb-1 transition-all ${section===n.id?"bg-[#C9A84C]/20 text-[#C9A84C]":"text-white/40 hover:text-white hover:bg-white/[.06]"}`}>
-              <n.icon className="h-4 w-4 flex-shrink-0"/>
-              {sidebarOpen&&<span className="text-xs font-medium tracking-wide">{n.label}</span>}
-              {n.id==="promos"&&sidebarOpen&&<span className="ml-auto text-[9px] bg-[#C9A84C]/20 text-[#C9A84C] px-1.5 py-0.5 rounded">NEW</span>}
-            </button>
+          {NAV.filter(n=>!isStaff||n.id==="intake"||n.id==="scan").map((n,i,arr)=>(
+            <div key={n.id}>
+              {(i===0||arr[i-1].group!==n.group)&&(sidebarOpen
+                ? <div className={`flex items-center gap-2 px-3 ${i===0?"pt-1":"pt-5"} pb-2`}>
+                    <span className="text-[9px] font-black tracking-[.22em] uppercase text-[#C9A84C]/70 whitespace-nowrap">{n.group}</span>
+                    <span className="flex-1 h-px bg-gradient-to-r from-[#C9A84C]/25 to-transparent"/>
+                  </div>
+                : i>0&&<div className="mx-3 my-3 h-px bg-[#C9A84C]/20"/>)}
+              <button onClick={()=>setSection(n.id)} title={sidebarOpen?undefined:n.label}
+                className={`relative w-full flex items-center gap-3 px-3 py-2 rounded-lg mb-0.5 transition-all ${section===n.id?"bg-[#C9A84C]/15 text-[#C9A84C]":"text-white/45 hover:text-white hover:bg-white/[.05]"}`}>
+                {section===n.id&&<span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#C9A84C]"/>}
+                <n.icon className="h-4 w-4 flex-shrink-0"/>
+                {sidebarOpen&&<span className={`text-xs tracking-wide ${section===n.id?"font-bold":"font-medium"}`}>{n.label}</span>}
+                {n.id==="promos"&&sidebarOpen&&<span className="ml-auto text-[9px] bg-[#C9A84C]/20 text-[#C9A84C] px-1.5 py-0.5 rounded">NEW</span>}
+              </button>
+            </div>
           ))}
         </nav>
         <div className="px-2 py-4 border-t border-white/[.06] space-y-1">
@@ -2998,11 +3009,14 @@ export default function AdminDashboard() {
         {/* Mobile nav — the sidebar is hidden on phones */}
         {!isStaff&&(
           <div className="sm:hidden bg-[#050f12] px-2 py-2 flex gap-1 overflow-x-auto sticky top-[57px] z-10">
-            {NAV.map(n=>(
-              <button key={n.id} onClick={()=>setSection(n.id)}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-bold whitespace-nowrap flex-shrink-0 ${section===n.id?"bg-[#C9A84C]/20 text-[#C9A84C]":"text-white/50"}`}>
-                <n.icon className="h-3.5 w-3.5"/>{n.label}
-              </button>
+            {NAV.map((n,i)=>(
+              <div key={n.id} className="flex items-center gap-1 flex-shrink-0">
+                {i>0&&NAV[i-1].group!==n.group&&<span className="w-px h-5 bg-[#C9A84C]/30 mx-1"/>}
+                <button onClick={()=>setSection(n.id)}
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-bold whitespace-nowrap ${section===n.id?"bg-[#C9A84C]/20 text-[#C9A84C]":"text-white/50"}`}>
+                  <n.icon className="h-3.5 w-3.5"/>{n.label}
+                </button>
+              </div>
             ))}
             <button onClick={logout} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-bold whitespace-nowrap text-white/40 ml-auto flex-shrink-0">
               <LogOut className="h-3.5 w-3.5"/>
