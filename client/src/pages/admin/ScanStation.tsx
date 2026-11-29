@@ -422,13 +422,14 @@ function QrTab() {
 const ACT: Record<string, string> = { scan_sell: "Sell", pack_scan: "Pack scan", packed: "Packed", shipped: "Shipped" };
 function BoardTab({ orders }: { orders: any[] }) {
   const [log, setLog] = useState<any[]>([]);
-  useEffect(() => { fulfill("scan_log").then(o => setLog(o.rows || [])).catch(() => {}); }, []);
+  const [counts, setCounts] = useState<Record<string, number> | null>(null);
+  useEffect(() => { fulfill("scan_log").then(o => { setLog(o.rows || []); setCounts(o.counts || null); }).catch(() => {}); }, []);
   const cols = [["pending", "Pending"], ["paid", "Paid · to pack"], ["processing", "Packed"], ["shipped", "Shipped"], ["delivered", "Delivered"]];
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-5 gap-1.5">
         {cols.map(([k, l]) => <div key={k} className="bg-white border border-gray-200 rounded-xl p-2 text-center">
-          <div className="text-lg font-black text-[#0d2430]">{(orders || []).filter(o => o.status === k).length}</div>
+          <div className="text-lg font-black text-[#0d2430]">{counts ? (counts[k] || 0) : (orders || []).filter(o => o.status === k).length}</div>
           <div className="text-[10px] text-gray-500 leading-tight">{l}</div></div>)}
       </div>
       <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden">

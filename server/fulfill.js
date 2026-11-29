@@ -30,6 +30,16 @@ async function get(path) {
   if (!r.ok) throw new Error(`read failed (${r.status})`);
   return r.json();
 }
+// PostgREST caps a response at 1000 rows — page through anything that can be bigger
+async function getAll(path, page = 1000) {
+  const out = [];
+  for (let off = 0; off < 20000; off += page) {
+    const rows = await get(`${path}&limit=${page}&offset=${off}`);
+    out.push(...rows);
+    if (rows.length < page) break;
+  }
+  return out;
+}
 async function patch(path, data) {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     method: 'PATCH', headers: { ...H(), Prefer: 'return=representation' }, body: JSON.stringify(data),
@@ -165,7 +175,7 @@ export async function handleFulfill({ body, actor, ownerOrManager, req, res }) {
 
     // ── QR stickers: which Available pairs still need one, and mark printed ──
     if (action === 'qr_pending') {
-      const rows = await get(`sb_inventory?status=eq.Available&qr_printed_at=is.null&select=item_code,name,size,sku&order=item_code.asc&limit=2000`);
+      const rows = await getAll(`sb_inventory?status=eq.Available&qr_printed_at=is.null&select=item_code,name,size,sku&order=item_code.asc`);
       return res.status(200).json({ rows });
     }
     if (action === 'qr_mark') {
@@ -181,7 +191,9 @@ export async function handleFulfill({ body, actor, ownerOrManager, req, res }) {
       if (!ownerOrManager) return res.status(403).json({ error: 'not allowed' });
       const since = new Date(Date.now() - 2 * 86400000).toISOString();
       const rows = await get(`sb_order_log?action=in.(scan_sell,pack_scan,packed,shipped)&created_at=gte.${encodeURIComponent(since)}&select=order_number,actor,action,new_value,created_at&order=created_at.desc&limit=150`);
-      return res.status(200).json({ rows });
+      const counts = {};
+      for (const o of await getAll('sb_orders?select=status&order=id.asc')) counts[o.status] = (counts[o.status] || 0) + 1;
+      return res.status(200).json({ rows, counts });
     }
 
     return res.status(400).json({ error: 'unknown action' });
