@@ -51,7 +51,7 @@ export default async function handler(req, res) {
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
   const { password, fileBase64, mimeType = 'image/jpeg' } = body || {};
   const cred = await verifyCredential({ password, token: body && body.token });
-  if (!isOwnerOrManager(cred)) return res.status(401).json({ error: 'unauthorized' });
+  if (!cred) return res.status(401).json({ error: "unauthorized" }); // any logged-in admin (Scan Station ship tab)
   if (!fileBase64) return res.status(400).json({ error: 'missing file' });
   if (!/^image\/(jpeg|png|webp)$/.test(mimeType)) return res.status(400).json({ error: 'jpeg/png/webp only' });
 

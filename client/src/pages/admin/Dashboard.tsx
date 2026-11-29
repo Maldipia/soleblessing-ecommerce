@@ -47,8 +47,9 @@ import AdminVisitors from "./Visitors";
 import { useInventory, refreshInventory } from "@/hooks/useInventory";
 import AdminPromos from "./Promos";
 import ShoeCleanerCampaign from "./ShoeCleanerCampaign";
+import ScanStation from "./ScanStation";
 
-type Section = "overview"|"products"|"orders"|"customers"|"intake"|"reports"|"promos"|"flash"|"campaign"|"social"|"settings"|"analytics"|"system";
+type Section = "scan"|"overview"|"products"|"orders"|"customers"|"intake"|"reports"|"promos"|"flash"|"campaign"|"social"|"settings"|"analytics"|"system";
 
 const ADMIN_KEY = "sb_admin_v1";
 const fmt = (c: number) => `₱${(c/100).toLocaleString("en-PH")}`;
@@ -797,17 +798,17 @@ function OrderEditModal({order,onClose,onSave}:{order:any;onClose:()=>void;onSav
   );
 }
 
-function CreateOrderModal({inventory,costMap,onClose,onPlaced,prefill}:{inventory:any[];costMap:Record<string,number>;onClose:()=>void;onPlaced:()=>void;prefill?:{requestRef:string;cust:any;pm:string}|null}){
+function CreateOrderModal({inventory,costMap,onClose,onPlaced,prefill,initialLines,initialNotes}:{inventory:any[];costMap:Record<string,number>;onClose:()=>void;onPlaced:(orderNo?:string)=>void;prefill?:{requestRef:string;cust:any;pm:string}|null;initialLines?:OrderLine[];initialNotes?:string}){
   // Convert mode: preparing an order for a native order-form request. A draft
   // is kept per request (browser storage) so encoding work survives closing
   // the modal WITHOUT creating any order, stock move, or loyalty points.
   const DRAFT_KEY = prefill ? `sb_req_draft_${prefill.requestRef}` : "";
   const draft = (()=>{ if(!DRAFT_KEY) return null; try{ return JSON.parse(localStorage.getItem(DRAFT_KEY)||"null"); }catch{ return null; } })();
-  const [cust,setCust]=useState(draft?.cust || prefill?.cust || {name:"",fbName:"",contact:"",email:"",address:"",region:"",city:"",notes:""});
+  const [cust,setCust]=useState(draft?.cust || prefill?.cust || {name:"",fbName:"",contact:"",email:"",address:"",region:"",city:"",notes:initialNotes||""});
   const [pm,setPm]=useState(draft?.pm || prefill?.pm || "cod");
   const [shipFee,setShipFee]=useState(draft?.shipFee || "");
   const [discount,setDiscount]=useState(draft?.discount || "");
-  const [lines,setLines]=useState<OrderLine[]>(draft?.lines?.length ? draft.lines : [{...BLANK_LINE}]);
+  const [lines,setLines]=useState<OrderLine[]>(draft?.lines?.length ? draft.lines : initialLines?.length ? initialLines : [{...BLANK_LINE}]);
   const [placing,setPlacing]=useState(false);
   const [draftSavedAt,setDraftSavedAt]=useState<string|null>(null);
   const saveDraft=()=>{
@@ -866,7 +867,7 @@ function CreateOrderModal({inventory,costMap,onClose,onPlaced,prefill}:{inventor
       if(r.status===409&&out.error==="out_of_stock") throw new Error(`Out of stock: ${out.item_code} was just sold`);
       if(!r.ok) throw new Error(out.error||"Order failed");
       toast.success(`Order ${orderData.order_number} created`);
-      onPlaced(); onClose();
+      onPlaced(orderData.order_number); onClose();
     }catch(e:any){toast.error(e.message||"Order failed");}
     finally{setPlacing(false);}
   };
@@ -2152,6 +2153,8 @@ export default function AdminDashboard() {
 
   // ── Overview: date range, KPIs, chart, channels, activity ──
   const [createOrder,setCreateOrder]=useState(false);
+  // Scan Station → Create Order handoff (pairs pre-filled from scanned QR stickers)
+  const [scanSell,setScanSell]=useState<{lines:OrderLine[];done:(no?:string)=>void}|null>(null);
   const [prepareReq,setPrepareReq]=useState<any>(null); // (dormant) manual conversion prefill
   // Source attribution: orders born from the generated /order link are found
   // via their linked request (request_ref ↔ converted_order_number).
@@ -2838,6 +2841,7 @@ export default function AdminDashboard() {
 
   const NAV = [
     {id:"overview" as Section, icon:LayoutDashboard, label:"Dashboard"},
+    {id:"scan"      as Section, icon:Truck,          label:"Scan Station"},
     {id:"orders"    as Section, icon:ShoppingCart,   label:"Orders"},
     {id:"customers" as Section, icon:Users,          label:"Customers"},
     {id:"products"  as Section, icon:Package,        label:"Products & Inventory"},
@@ -2898,8 +2902,9 @@ export default function AdminDashboard() {
           cust:{name:prepareReq.receiver_name||"",fbName:prepareReq.fb_ig_name||"",contact:prepareReq.contact_number||"",
             email:prepareReq.email||"",address:prepareReq.address||"",region:prepareReq.region||"",city:prepareReq.city||"",
             notes:prepareReq.special_request||""}}:null}
-        onClose={()=>{setCreateOrder(false);setPrepareReq(null);}}
-        onPlaced={()=>{loadOrders();refetchInv();refreshInventory().catch(()=>{});}}/>}
+        initialLines={scanSell?.lines} initialNotes={scanSell?`Scan sale by ${ROLE}`:undefined}
+        onClose={()=>{setCreateOrder(false);setPrepareReq(null);setScanSell(null);}}
+        onPlaced={(no)=>{if(!isStaff)loadOrders();refetchInv();refreshInventory().catch(()=>{});scanSell?.done(no);}}/>}
       {editOrder&&<OrderEditModal order={editOrder} onClose={()=>setEditOrder(null)} onSave={saveOrderEdit}/>}
       {invEditor&&<InvoiceEditor order={invEditor} inventory={inventory||[]}
         onClose={()=>setInvEditor(null)} onSaved={()=>loadOrders()}/>}
@@ -2928,7 +2933,7 @@ export default function AdminDashboard() {
           </div>}
         </div>
         <nav className="flex-1 py-4 px-2">
-          {NAV.filter(n=>!isStaff||n.id==="intake").map(n=>(
+          {NAV.filter(n=>!isStaff||n.id==="intake"||n.id==="scan").map(n=>(
             <button key={n.id} onClick={()=>setSection(n.id)}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg mb-1 transition-all ${section===n.id?"bg-[#C9A84C]/20 text-[#C9A84C]":"text-white/40 hover:text-white hover:bg-white/[.06]"}`}>
               <n.icon className="h-4 w-4 flex-shrink-0"/>
@@ -2964,7 +2969,7 @@ export default function AdminDashboard() {
             </div>
           ):(
           <h1 className="text-lg font-black text-[#0d2430] tracking-tight capitalize">
-            {section==="campaign"?"Shoe Cleaner Campaign":section==="promos"?"Vouchers & Promos":section==="reports"?"Sales & Reports":section==="intake"?"Latest Inventory":section==="analytics"?"Analytics":section==="system"?"System":section.charAt(0).toUpperCase()+section.slice(1)}
+            {section==="scan"?"Scan Station":section==="campaign"?"Shoe Cleaner Campaign":section==="promos"?"Vouchers & Promos":section==="reports"?"Sales & Reports":section==="intake"?"Latest Inventory":section==="analytics"?"Analytics":section==="system"?"System":section.charAt(0).toUpperCase()+section.slice(1)}
           </h1>
           )}
           <div className="flex items-center gap-3">
@@ -3009,6 +3014,11 @@ export default function AdminDashboard() {
             <div className="flex items-center gap-2">
               <img src="/logo-soleblessing.png" alt="" className="h-6 w-6 object-contain" onError={e=>{(e.target as HTMLImageElement).style.display="none";}}/>
               <span className="text-white font-black text-xs tracking-wider uppercase">SoleBlessing · Scanner</span>
+            </div>
+            <div className="flex bg-white/10 rounded-lg p-0.5">
+              {([["intake","Inventory"],["scan","Scan Station"]] as [Section,string][]).map(([id,l])=>(
+                <button key={id} onClick={()=>setSection(id)} className={`px-2.5 py-1.5 rounded-md text-[11px] font-bold ${section===id?"bg-[#C9A84C] text-[#050f12]":"text-white/70"}`}>{l}</button>
+              ))}
             </div>
             <button onClick={logout} className="flex items-center gap-1.5 text-white/50 text-[11px] font-bold">
               <LogOut className="h-3.5 w-3.5"/> Log out
@@ -4531,6 +4541,14 @@ export default function AdminDashboard() {
             </div>
           )}
 
+          {section==="scan"&&(
+            <ScanStation isStaff={isStaff} canManage={!isStaff} inventory={inventory||[]} orders={sbOrders}
+              onSell={(pairs,done)=>{
+                setScanSell({done,lines:pairs.map((p:any)=>({code:p.item_code,name:p.name||"",sku:p.sku||"",size:p.size||"",
+                  price:String(Math.round((p.selling_price||p.srp||0)/100)),qty:"1",cost:costMap[p.item_code]||null,found:true}))});
+                setPrepareReq(null); setCreateOrder(true);
+              }}/>
+          )}
           {section==="intake"&&(
             <div className="space-y-4">
               {/* Redesign per Pia's mock: subtitle + clickable stat cards (they ARE the filters) */}

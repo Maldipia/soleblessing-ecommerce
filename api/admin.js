@@ -2,6 +2,7 @@
 // gated by ADMIN_PASSWORD / staff PIN at login, then by a signed 7-day session
 // token (P1: the browser no longer stores the password).
 import { verifyCredential, makeToken, cors, logOrderEvent } from '../server/auth.js';
+import { handleFulfill } from '../server/fulfill.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://akualfrqzaierqsfcnkp.supabase.co';
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -446,6 +447,12 @@ export default async function handler(req, res) {
       await logOrderEvent({ order_number: orderNo, actor: actorName, action: 'proof_reupload_requested', new_value: { reason } });
       return res.status(200).json({ ok: true });
     } catch { return res.status(500).json({ error: 'request failed' }); }
+  }
+
+  // Scan Station (sell / pack / ship / QR stickers) — every logged-in admin,
+  // scanner PINs included; each action is validated + logged server-side.
+  if (op === 'fulfill') {
+    return handleFulfill({ body, actor, ownerOrManager: !staff || staff.role === 'manager', req, res });
   }
 
   if (staff) {
