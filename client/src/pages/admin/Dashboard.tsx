@@ -2947,8 +2947,7 @@ export default function AdminDashboard() {
                 className={`relative w-full flex items-center gap-3 px-3 py-2 rounded-lg mb-0.5 transition-all ${section===n.id?"bg-[#C9A84C]/15 text-[#C9A84C]":"text-white/45 hover:text-white hover:bg-white/[.05]"}`}>
                 {section===n.id&&<span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#C9A84C]"/>}
                 <n.icon className="h-4 w-4 flex-shrink-0"/>
-                {sidebarOpen&&<span className={`text-xs tracking-wide ${section===n.id?"font-bold":"font-medium"}`}>{n.label}</span>}
-                {n.id==="promos"&&sidebarOpen&&<span className="ml-auto text-[9px] bg-[#C9A84C]/20 text-[#C9A84C] px-1.5 py-0.5 rounded">NEW</span>}
+                {sidebarOpen&&<span className={`text-xs tracking-wide whitespace-nowrap truncate ${section===n.id?"font-bold":"font-medium"}`}>{n.label}</span>}
               </button>
             </div>
           ))}
