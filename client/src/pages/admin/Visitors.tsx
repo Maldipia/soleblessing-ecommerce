@@ -146,6 +146,11 @@ export default function AdminVisitors() {
           <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
           {sum?.live_now ?? 0} browsing now
         </span>
+        {(sum?.cards?.bots_filtered ?? 0) > 0 && (
+          <span className="text-[11px] font-bold text-gray-500" title="Crawlers, link-preview bots and 1-page foreign drive-bys are excluded from every number on this page">
+            Real visitors only · {sum.cards.bots_filtered} bot{sum.cards.bots_filtered === 1 ? "" : "s"} filtered
+          </span>
+        )}
         <div className="flex flex-wrap gap-1.5 ml-auto">
           {([["today", "Today"], ["yesterday", "Yesterday"], ["7d", "Last 7 Days"], ["30d", "30 Days"], ["month", "This Month"], ["custom", "Custom"]] as [Range, string][]).map(([v, l]) => (
             <button key={v} onClick={() => setRange(v)}

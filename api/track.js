@@ -28,6 +28,9 @@ function allow(ip, n) {
   return e.count <= MAX_EVENTS;
 }
 
+// Known crawlers / link-preview fetchers / headless browsers — never counted.
+const BOT_UA = /bot|crawl|spider|slurp|facebookexternalhit|facebookcatalog|meta-externalagent|preview|headless|lighthouse|pagespeed|gtmetrix|pingdom|uptime|monitor|curl|wget|python|axios|node-fetch|go-http|java\/|phantom|selenium|puppeteer|playwright/i;
+
 const deviceOf = (ua = '') =>
   /ipad|tablet/i.test(ua) ? 'tablet' : /mobi|android|iphone/i.test(ua) ? 'mobile' : 'desktop';
 
@@ -45,6 +48,9 @@ export default async function handler(req, res) {
   const events = (Array.isArray(body.e) ? body.e : []).slice(0, 25)
     .filter(ev => ev && CLIENT_EVENTS.has(ev.t));
   if (!events.length) return res.status(200).json({ ok: true });
+
+  const ua = String(req.headers['user-agent'] || '');
+  if (!ua || BOT_UA.test(ua)) return res.status(200).json({ ok: true }); // bots: silently ignored
 
   const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
   if (!allow(ip, events.length)) return res.status(200).json({ ok: true }); // silently drop
