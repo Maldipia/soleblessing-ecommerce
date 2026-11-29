@@ -6,7 +6,7 @@
 //   invoice_ready    → confidential secure-link notification (NO order details)
 // Sending is NATIVE (server/mailer.js — Resend or Gmail SMTP). No Google Apps
 // Script involved. Every attempt is logged to sb_email_log and stamps sb_orders.
-import { verifyCredential, isOwnerOrManager, cors } from '../server/auth.js';
+import { verifyCredential, guardedVerify, isOwnerOrManager, cors } from '../server/auth.js';
 import { sendBrandedEmail } from '../server/mailer.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://akualfrqzaierqsfcnkp.supabase.co';
@@ -241,7 +241,7 @@ export default async function handler(req, res) {
   const { password, order_number, type } = body || {};
   if (!['order_received', 'payment_verified', 'shipped', 'invoice_ready'].includes(type)) return res.status(400).json({ error: 'type must be order_received, payment_verified, shipped or invoice_ready' });
 
-  const cred = await verifyCredential({ password, token: body && body.token });
+  const cred = await guardedVerify(req, { password, token: body && body.token }, 'send-order-email');
   if (!isOwnerOrManager(cred)) return res.status(401).json({ error: 'unauthorized' });
   if (!order_number) return res.status(400).json({ error: 'order_number required' });
 

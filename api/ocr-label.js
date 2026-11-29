@@ -1,5 +1,6 @@
 // Shoebox label OCR via NSB SYSTEM's Google OCR (far stronger than browser
 // OCR on warehouse photos). Auth: owner password OR an active staff PIN.
+import { guardedVerify } from '../server/auth.js';
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://akualfrqzaierqsfcnkp.supabase.co';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
@@ -22,17 +23,7 @@ export default async function handler(req, res) {
   const { password, base64, mimeType = 'image/jpeg' } = body || {};
   if (!base64) return res.status(400).json({ error: 'missing image' });
 
-  let authed = password === ADMIN_PASSWORD;
-  if (!authed && password) {
-    try {
-      const sres = await fetch(`${SUPABASE_URL}/rest/v1/sb_settings?key=eq.staff_admins&select=value`, {
-        headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` },
-      });
-      const [row] = sres.ok ? await sres.json() : [];
-      const list = row ? JSON.parse(row.value || '[]') : [];
-      authed = !!list.find(s => s && s.active !== false && String(s.pin) === String(password));
-    } catch {}
-  }
+  const authed = !!(await guardedVerify(req, { password, token: body && body.token }, 'ocr-label'));
   if (!authed) return res.status(401).json({ error: 'unauthorized' });
 
   // Several admins capture within the same second — a small random stagger keeps

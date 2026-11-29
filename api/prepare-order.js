@@ -16,7 +16,7 @@
 //    stock deduction (pre-order items are not in stock)
 //  * audit: 'request_convert' entry keyed by the request_ref + the usual
 //    order 'create' entry; reviewed_by stamped with the admin actor
-import { cors, verifyCredential, isOwnerOrManager, logOrderEvent } from '../server/auth.js';
+import { cors, verifyCredential, guardedVerify, isOwnerOrManager, logOrderEvent } from '../server/auth.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://akualfrqzaierqsfcnkp.supabase.co';
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -40,7 +40,7 @@ export default async function handler(req, res) {
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
-  const cred = await verifyCredential({ password: body && body.password, token: body && body.token });
+  const cred = await guardedVerify(req, { password: body && body.password, token: body && body.token }, 'prepare-order');
   if (!isOwnerOrManager(cred)) return res.status(401).json({ error: 'unauthorized' });
   const actor = cred.kind === 'owner' ? 'OWNER' : (cred.staff && cred.staff.id) || 'STAFF';
 

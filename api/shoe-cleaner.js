@@ -1,3 +1,4 @@
+import { guardedVerify } from '../server/auth.js';
 // Shoe Cleaner "Play & Win" campaign endpoint.
 // Public ops: config, register. Everything else needs ADMIN_PASSWORD (owner)
 // or a manager staff PIN (view + discount redemption only).
@@ -93,14 +94,11 @@ export default async function handler(req, res) {
     }
 
     // ═══ ADMIN (owner password, or manager PIN for the ops listed) ═══
-    let actor = 'OWNER'; let isOwner = password === ADMIN_PASSWORD && !!ADMIN_PASSWORD;
+    let actor = 'OWNER';
+    const cred = await guardedVerify(req, { password, token: body && body.token }, 'shoe-cleaner');
+    const isOwner = cred?.kind === 'owner';
     if (!isOwner) {
-      let staff = null;
-      try {
-        const [row] = await sel(`sb_settings?key=eq.staff_admins&select=value`);
-        const list = row ? JSON.parse(row.value || '[]') : [];
-        staff = list.find(s => s && s.active !== false && s.role === 'manager' && String(s.pin) === String(password)) || null;
-      } catch { staff = null; }
+      const staff = cred?.kind === 'staff' && cred.staff.role === 'manager' ? cred.staff : null;
       if (!staff) return res.status(401).json({ error: 'unauthorized' });
       actor = staff.id;
       const managerOps = new Set(['kpis', 'vouchers', 'registrations', 'raffles', 'partners', 'discounts', 'validate_discount', 'redeem']);

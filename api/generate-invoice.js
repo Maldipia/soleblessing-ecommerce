@@ -1,7 +1,7 @@
 // Admin-only: trigger NSB SYSTEM's invoice generation for one order, remotely.
 // Finds the order's row in the ORDER sheet (any payment tab) via the GAS webhook,
 // runs createInvoiceForRow, and saves the resulting invoice URL on sb_orders.
-import { verifyCredential, isOwnerOrManager, cors, logOrderEvent } from '../server/auth.js';
+import { verifyCredential, guardedVerify, isOwnerOrManager, cors, logOrderEvent } from '../server/auth.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://akualfrqzaierqsfcnkp.supabase.co';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -19,7 +19,7 @@ export default async function handler(req, res) {
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
   const { password, order_number } = body || {};
-  const cred = await verifyCredential({ password, token: body && body.token });
+  const cred = await guardedVerify(req, { password, token: body && body.token }, 'generate-invoice');
   if (!isOwnerOrManager(cred)) return res.status(401).json({ error: 'unauthorized' });
   if (!order_number) return res.status(400).json({ error: 'order_number required' });
 

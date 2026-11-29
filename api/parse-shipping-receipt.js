@@ -1,6 +1,6 @@
 // Admin-gated: OCR a shipping receipt via NSB SYSTEM (Drive OCR), then match
 // the receiver against open orders. Returns parsed fields + ranked candidates.
-import { verifyCredential, isOwnerOrManager, cors } from '../server/auth.js';
+import { verifyCredential, guardedVerify, isOwnerOrManager, cors } from '../server/auth.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://akualfrqzaierqsfcnkp.supabase.co';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -50,7 +50,7 @@ export default async function handler(req, res) {
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
   const { password, fileBase64, mimeType = 'image/jpeg' } = body || {};
-  const cred = await verifyCredential({ password, token: body && body.token });
+  const cred = await guardedVerify(req, { password, token: body && body.token }, 'parse-shipping-receipt');
   if (!cred) return res.status(401).json({ error: "unauthorized" }); // any logged-in admin (Scan Station ship tab)
   if (!fileBase64) return res.status(400).json({ error: 'missing file' });
   if (!/^image\/(jpeg|png|webp)$/.test(mimeType)) return res.status(400).json({ error: 'jpeg/png/webp only' });

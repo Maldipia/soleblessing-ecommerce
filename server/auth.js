@@ -94,3 +94,39 @@ export async function logOrderEvent(entries) {
     });
   } catch { /* logging must never break the operation */ }
 }
+
+// ── Brute-force guard shared by EVERY endpoint that accepts a password / PIN ──
+// Same rules as /api/admin: per-IP 5 failures / 10 min on this instance, or 10
+// failures across all instances (sb_auth_events) → 15-min lockout. Without this,
+// the non-admin endpoints (invoice, email, upload, receipt…) were an unthrottled
+// side door for guessing the owner password or the 6-digit staff PINs.
+const G_WINDOW_MS = 10 * 60 * 1000, G_LOCK_MS = 15 * 60 * 1000, G_MEM_MAX = 5, G_DB_MAX = 10;
+const gMem = (globalThis.__sbAuthRL ||= new Map());
+const gIp = (req) => String(req?.headers?.['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
+const gH = () => ({ apikey: process.env.SUPABASE_SERVICE_ROLE_KEY || '', Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY || ''}`, 'Content-Type': 'application/json' });
+const G_URL = process.env.VITE_SUPABASE_URL || 'https://akualfrqzaierqsfcnkp.supabase.co';
+async function gDbFails(ip) {
+  try {
+    const since = new Date(Date.now() - G_WINDOW_MS).toISOString();
+    const r = await fetch(`${G_URL}/rest/v1/sb_auth_events?ip=eq.${encodeURIComponent(ip)}&ok=eq.false&created_at=gte.${encodeURIComponent(since)}&select=id&limit=${G_DB_MAX + 1}`, { headers: gH() });
+    const rows = r.ok ? await r.json().catch(() => []) : [];
+    return Array.isArray(rows) ? rows.length : 0;
+  } catch { return 0; }
+}
+export async function guardedVerify(req, creds = {}, op = 'endpoint') {
+  const ip = gIp(req), now = Date.now();
+  let e = gMem.get(ip);
+  if (!e) { e = { fails: [], lockUntil: 0 }; gMem.set(ip, e); }
+  e.fails = e.fails.filter((t) => now - t < G_WINDOW_MS);
+  if (e.lockUntil > now) return null;
+  const supplied = (creds.password != null && creds.password !== '') || !!creds.token;
+  // a password/PIN guess is refused outright once the IP is over the shared limit
+  if (supplied && !creds.token && (await gDbFails(ip)) >= G_DB_MAX) { e.lockUntil = now + G_LOCK_MS; return null; }
+  const cred = await verifyCredential(creds);
+  if (!cred && supplied) {
+    e.fails.push(now);
+    try { await fetch(`${G_URL}/rest/v1/sb_auth_events`, { method: 'POST', headers: { ...gH(), Prefer: 'return=minimal' }, body: JSON.stringify({ ip, ok: false, role: null, op }) }); } catch {}
+    if (e.fails.length >= G_MEM_MAX) e.lockUntil = now + G_LOCK_MS;
+  } else if (cred) e.fails = [];
+  return cred;
+}

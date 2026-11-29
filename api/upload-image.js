@@ -1,7 +1,7 @@
 // Product photo upload — gated by ADMIN_PASSWORD. Stores in the product-images
 // bucket keyed by item_code and upserts product_image_cache so the exact product
 // row shows the exact photo. Service key never reaches the browser.
-import { verifyCredential, isOwnerOrManager, cors } from '../server/auth.js';
+import { verifyCredential, guardedVerify, isOwnerOrManager, cors } from '../server/auth.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://akualfrqzaierqsfcnkp.supabase.co';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -23,7 +23,7 @@ export default async function handler(req, res) {
   // Canonical code: uppercase, whitespace stripped — photo lands on the exact item
   const item_code = String((body || {}).item_code || '').replace(/\s+/g, '').toUpperCase();
 
-  const cred = await verifyCredential({ password, token: body && body.token });
+  const cred = await guardedVerify(req, { password, token: body && body.token }, 'upload-image');
   if (!(cred)) return res.status(401).json({ error: 'unauthorized' });
   if (!item_code || !/^[A-Z0-9_-]{1,32}$/.test(item_code)) return res.status(400).json({ error: 'bad item_code' });
   if (!base64) return res.status(400).json({ error: 'missing image data' });

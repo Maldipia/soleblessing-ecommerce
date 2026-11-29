@@ -1,7 +1,7 @@
 // Admin-only: email an order's invoice to the customer via NSB SYSTEM's own
 // branded Gmail sender (sendInvoiceEmail). Marks invoice_sent_at on sb_orders
 // so the dashboard shows the green "Sent" state. Sheet column P also gets SENT.
-import { verifyCredential, isOwnerOrManager, cors, logOrderEvent } from '../server/auth.js';
+import { verifyCredential, guardedVerify, isOwnerOrManager, cors, logOrderEvent } from '../server/auth.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://akualfrqzaierqsfcnkp.supabase.co';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -19,7 +19,7 @@ export default async function handler(req, res) {
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
   const { password, order_number } = body || {};
-  const cred = await verifyCredential({ password, token: body && body.token });
+  const cred = await guardedVerify(req, { password, token: body && body.token }, 'send-invoice');
   if (!isOwnerOrManager(cred)) return res.status(401).json({ error: 'unauthorized' });
   if (!order_number) return res.status(400).json({ error: 'order_number required' });
 
