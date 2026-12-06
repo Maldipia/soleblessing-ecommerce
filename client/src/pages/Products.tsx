@@ -82,12 +82,26 @@ export default function Products() {
       if (brandFilter !== "All" && p.brand !== brandFilter) return false;
       if (search) {
         const q = search.trim().toLowerCase();
-        // If the query reads like a size ("9", "9.5", "us 9", "size 10"), also
-        // match products that carry that size — so typing a size lists them all.
-        const qSize = normalizeSize(q.replace(/^(us|size|sz)\s*/i, ""));
-        const matchesText = p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
-        const matchesSize = !!qSize && p.sizes.includes(qSize);
-        if (!matchesText && !matchesSize) return false;
+        // If the query IS a size ("9", "9.5", "us 9", "size 10", "9w"), filter by
+        // size ONLY — otherwise "6" would also text-match names like "RIVALRY LOW 86".
+        const sizeToken = q.replace(/^(us|size|sz)\s*/i, "");
+        // Realistic US sizes only (1–15, optional .5 and gender letter) so model
+        // numbers like "86" or "90" still search as text.
+        const isPureSize = /^(1[0-5]|[1-9])(\.5)?\s*(w|m|y|c|k)?$/i.test(sizeToken);
+        if (isPureSize) {
+          const hasGender = /[a-z]$/i.test(sizeToken.replace(/\s/g, ""));
+          if (hasGender) {
+            // "6w" → only pairs whose actual size is 6W
+            const t = sizeToken.replace(/\s/g, "").toLowerCase();
+            if (!p.rawSizes.some((rs: string) => rs.replace(/\s/g, "").toLowerCase() === t)) return false;
+          } else {
+            // "6" / "6.5" → any pair in that numeric size (6, 6M, 6W…)
+            if (!p.sizes.includes(normalizeSize(sizeToken))) return false;
+          }
+        } else {
+          const matchesText = p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
+          if (!matchesText) return false;
+        }
       }
       if (sizeFilter && !p.sizes.includes(sizeFilter)) return false;
       return true;
