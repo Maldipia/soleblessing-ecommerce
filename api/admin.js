@@ -494,6 +494,9 @@ export default async function handler(req, res) {
     Authorization: `Bearer ${SERVICE_KEY}`,
     'Content-Type': 'application/json',
     Prefer: op === 'upsert' ? 'resolution=merge-duplicates,return=representation' : 'return=representation',
+    // DB activity log (sb_activity_log) reads this header to attribute the
+    // change to the signed-in admin (sb_current_actor()).
+    'x-sb-actor': actor,
   };
   try {
     // P1 audit trail: snapshot order rows BEFORE a mutation so the log carries
