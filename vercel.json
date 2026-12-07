@@ -50,6 +50,10 @@
     {
       "path": "/api/import-sheets",
       "schedule": "30 * * * *"
+    },
+    {
+      "path": "/api/auto-ship",
+      "schedule": "*/10 * * * *"
     }
   ]
 }

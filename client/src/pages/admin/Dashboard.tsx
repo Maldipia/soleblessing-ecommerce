@@ -3661,7 +3661,10 @@ export default function AdminDashboard() {
                                 <div className="w-9 h-9 rounded-lg bg-[#F7F4EF] overflow-hidden flex items-center justify-center flex-shrink-0">
                                   {t?<img src={t} alt="" className="w-full h-full object-cover"/>:<span className="opacity-40">👟</span>}
                                 </div>
-                                <span className="font-black text-[#0d2430] whitespace-nowrap">{o.order_number}</span>
+                                <span title={o.tracking_reference?`Waybill: ${o.courier||""} ${o.tracking_reference}`:undefined}
+                                  className={`font-black whitespace-nowrap ${(o.tracking_reference||o.shipping_receipt_url)?"text-emerald-600":"text-[#0d2430]"}`}>
+                                  {o.order_number}{(o.tracking_reference||o.shipping_receipt_url)&&<span className="ml-1 text-[10px]">📦</span>}
+                                </span>
                               </div>
                             </td>
                             <td className="px-1.5 py-2.5 text-gray-500 whitespace-nowrap">{fmtDT(o.created_at)}</td>
