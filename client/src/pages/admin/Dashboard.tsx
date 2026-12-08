@@ -2638,6 +2638,10 @@ export default function AdminDashboard() {
     }catch(e:any){toast.error("Save failed: "+(e.message||e));}
     finally{setSavingGroup(null);}
   };
+  const openOrder=(orderNo:string)=>{
+    setOrderSearch(orderNo);setOrderFilter("all");setChannelFilter("all" as any);setMopFilter("all");
+    setSection("orders");
+  };
   const [refundOpen,setRefundOpen]=useState<string|null>(null);
   const markRefunded=async(l:any)=>{
     if(!confirm(`Mark as REFUNDED?\n\n${l.name} · ${l.size||"—"}\n${l.order} · sold ${fmt(l.price)}\n\nTatanggalin ito sa sales, profit, at Fill Costs.`))return;
@@ -4952,7 +4956,9 @@ export default function AdminDashboard() {
                         <span className={`text-[10px] font-black rounded-md px-1 py-0.5 text-center truncate ${isPO?"bg-amber-100 text-amber-700":"bg-gray-100 text-gray-500"}`}>{codeLabel}</span>
                         <span className="font-extrabold text-[13px] text-[#0d2430] truncate">{g.name}</span>
                         <span className="text-gray-500 font-bold truncate">{g.sizes.slice(0,2).join(", ")}{g.sizes.length>2?` +${g.sizes.length-2}`:""}</span>
-                        <span className="text-gray-500 font-semibold text-[11px] truncate">{g.orders[0]}{g.orders.length>1&&<span className="text-gray-300"> +{g.orders.length-1}</span>}</span>
+                        <span className="font-semibold text-[11px] truncate">
+                          <button onClick={()=>openOrder(g.orders[0])} title="Open this order" className="text-[#0d2430] underline decoration-gray-300 underline-offset-2 hover:text-[#C9A84C]">{g.orders[0]}</button>
+                          {g.orders.length>1&&<span className="text-gray-300"> +{g.orders.length-1}</span>}</span>
                         <span className="text-center font-black">{n}</span>
                         <span className="text-right font-bold text-gray-600">{samePrice?fmt(g.prices[0]):fmt(Math.min(...g.prices))+"+"}{n>1&&samePrice&&<span className="block text-[9px] text-gray-300 font-medium leading-none">each</span>}</span>
                         <span className="flex justify-end">
@@ -4975,7 +4981,7 @@ export default function AdminDashboard() {
                             {g.lines.map((l:any)=>(
                               <div key={`${l.oid}:${l.idx}`} className="flex items-center gap-2.5 py-2 border-t border-gray-50 first:border-t-0 text-xs">
                                 <span className="font-black">{l.size||"—"}</span>
-                                <span className="flex-1 text-gray-400 text-[11px] truncate">{l.order} · {fmt(l.price)}</span>
+                                <span className="flex-1 text-gray-400 text-[11px] truncate"><button onClick={()=>openOrder(l.order)} className="underline underline-offset-2 hover:text-[#C9A84C]">{l.order}</button> · {fmt(l.price)}</span>
                                 <button onClick={()=>markRefunded(l)}
                                   className="bg-red-50 border border-red-200 text-red-600 text-[10px] font-black px-2.5 py-1.5 rounded-lg hover:bg-red-100">Mark refunded</button>
                               </div>
