@@ -230,7 +230,7 @@ function ProductModal({ product, onClose, onSave }: { product?: any; onClose:()=
               <div><label className="text-xs font-semibold text-gray-500 block mb-1.5">Category</label>
                 <select value={form.category} onChange={e=>s("category",e.target.value)}
                   className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[#0d2430]">
-                  {["Sneakers","Perfume","Gadgets","Apparel","Accessories"].map(c=><option key={c}>{c}</option>)}
+                  {["Sneakers","Apparel","Perfume","Shoe Care"].map(c=><option key={c}>{c}</option>)}
                 </select></div>
             </div>
             <div className="grid grid-cols-3 gap-4">

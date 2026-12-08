@@ -122,7 +122,7 @@ export default function Home() {
             { name: "Sneakers", sub: "1,400+ pairs", href: "/products", img: art.sneakers },
             { name: "Sale 🔥", sub: "Up to 50% off", href: "/clearance", img: art.sale, orange: true },
             { name: "Perfume", sub: "Authentic EDP", href: "/products?category=perfume", emoji: "🌸" },
-            { name: "Gadgets", sub: "Earbuds & more", href: "/products?category=gadgets", emoji: "🎧" },
+            { name: "Apparels", sub: "Shawls & more", href: "/products?category=apparel", emoji: "🧣" },
           ].map(c => (
             <button key={c.name} onClick={() => setLocation(c.href)}
               className="relative rounded-2xl overflow-hidden group cursor-pointer text-left bg-[#141414] h-[120px] md:h-[170px]">

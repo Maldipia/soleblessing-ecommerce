@@ -164,7 +164,7 @@ function PromoModal({ promo, onClose, onSave }: { promo?: Promo; onClose: () => 
               <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1.5">Applies To</label>
               <select value={form.applies_to} onChange={e => set("applies_to", e.target.value)}
                 className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-[#0d2430]">
-                {["all","sneakers","perfume","gadgets","apparel"].map(o => (
+                {["all","sneakers","apparel","perfume","shoe care"].map(o => (
                   <option key={o} value={o}>{o.charAt(0).toUpperCase() + o.slice(1)}</option>
                 ))}
               </select>

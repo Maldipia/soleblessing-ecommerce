@@ -185,7 +185,7 @@ export default function Header() {
               <div className="relative flex-1">
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-[#b3b3b0]" />
                 <input autoFocus value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
-                  placeholder="Search sneakers, perfume, gadgets…" inputMode="search"
+                  placeholder="Search sneakers, apparel, perfume…" inputMode="search"
                   className="w-full bg-[#fafaf9] border-[1.5px] border-[#e6e6e4] pl-11 pr-4 py-3 text-sm text-[#0a0a0a] placeholder-[#b3b3b0] outline-none focus:border-[#0a0a0a] rounded-full transition-colors" />
               </div>
               <button type="submit" className="bg-[#0a0a0a] text-white px-5 text-xs font-bold tracking-[.1em] uppercase rounded-full hover:bg-[#262626]">Search</button>

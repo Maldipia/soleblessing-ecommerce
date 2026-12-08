@@ -13,7 +13,7 @@ export default function Footer() {
             </div>
             <p className="text-[12px] text-white/30 italic leading-relaxed mb-5">
               "Legit. Fresh. Yours."<br />
-              Authenticated sneakers, perfume &amp;<br />gadgets — shipped across the Philippines.
+              Authenticated sneakers, apparel &amp;<br />perfume — shipped across the Philippines.
             </p>
             <div className="flex gap-2.5">
               {[
@@ -33,8 +33,8 @@ export default function Footer() {
             { title: "Shop", links: [
               { label: "New Arrivals", href: "/products?sort=newest" },
               { label: "Sneakers", href: "/products?category=sneakers" },
+              { label: "Apparels", href: "/products?category=apparel" },
               { label: "Perfume", href: "/products?category=perfume" },
-              { label: "Gadgets", href: "/products?category=gadgets" },
               { label: "Clearance Sale", href: "/clearance" },
               { label: "All Products", href: "/products" },
             ]},
