@@ -2,7 +2,7 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { track } from "@/lib/track";
 import { useInventory } from "@/hooks/useInventory";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { Search, SlidersHorizontal, Heart, X } from "lucide-react";
 import { useWishlist } from "@/pages/Wishlist";
 import LazyImage from "@/components/LazyImage";
@@ -26,16 +26,28 @@ export default function Products() {
   // searches surface as restock signals) + size/brand filter usage.
   const searchTrack = useRef<ReturnType<typeof setTimeout>>();
 
-  // Honor ?search= / ?q= in the URL so shared/typed search links land filtered
+  // Honor ?search= / ?q= in the URL so shared/typed search links land filtered.
+  // useSearch() is reactive: clicking a nav link while already on /products
+  // updates the query string without remounting, so filters must follow it.
+  const searchStr = useSearch();
   const [search, setSearch] = useState(() => {
     try { const sp = new URLSearchParams(window.location.search); return sp.get("search") || sp.get("q") || ""; } catch { return ""; }
   });
+  useEffect(() => {
+    try {
+      const sp = new URLSearchParams(searchStr);
+      const q = sp.get("search") || sp.get("q");
+      if (q !== null) setSearch(q);
+      else if (sp.get("category") !== null) setSearch(""); // switching category clears old search
+    } catch { /* noop */ }
+  }, [searchStr]);
   const [brandFilter, setBrandFilter] = useState("All");
   const [sizeFilter, setSizeFilter] = useState("");
-  // Honor ?category= (apparel, perfume, gadgets…) — nav menus link here
-  const [categoryFilter] = useState(() => {
-    try { return (new URLSearchParams(window.location.search).get("category") || "").toLowerCase(); } catch { return ""; }
-  });
+  // Honor ?category= (apparel, perfume…) — nav menus link here.
+  // Derived from the live query string so category tabs work mid-session.
+  const categoryFilter = useMemo(() => {
+    try { return (new URLSearchParams(searchStr).get("category") || "").toLowerCase(); } catch { return ""; }
+  }, [searchStr]);
   const [sort, setSort] = useState("newest");
   const [showFilters, setShowFilters] = useState(false);
 

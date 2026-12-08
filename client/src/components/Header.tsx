@@ -16,18 +16,6 @@ const megaMenus: Record<string, { cols: { title: string; links: string[] }[] }> 
       { title: "Discover", links: ["New Arrivals", "Best Sellers", "Limited Edition", "On Sale", "Last Pair"] },
     ],
   },
-  Perfume: {
-    cols: [
-      { title: "By Type", links: ["Eau de Parfum", "Eau de Toilette", "Unisex", "Men's Scents", "Women's Scents"] },
-      { title: "Top Brands", links: ["Lattafa", "Armaf", "Arabian Oud", "Rasasi", "Swiss Arabian"] },
-    ],
-  },
-  Gadgets: {
-    cols: [
-      { title: "Categories", links: ["Wireless Earbuds", "Smartwatch", "Phone Accessories", "Speakers"] },
-      { title: "Deals", links: ["Under ₱999", "Bundle Deals", "Flash Sale", "New Arrivals"] },
-    ],
-  },
 };
 
 export default function Header() {
@@ -62,8 +50,7 @@ export default function Header() {
     { label: "New Drop", path: "/products?sort=newest" },
     { label: "Sneakers", path: "/products", mega: true },
     { label: "Apparels", path: "/products?category=apparel" },
-    { label: "Perfume", path: "/products?category=perfume", mega: true },
-    { label: "Gadgets", path: "/products?category=gadgets", mega: true },
+    { label: "Perfume", path: "/products?category=perfume" },
     { label: "Sale 🔥", path: "/clearance", highlight: true },
     { label: "Track Order", path: "/profile" },
   ];
