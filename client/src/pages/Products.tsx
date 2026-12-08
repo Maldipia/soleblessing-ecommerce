@@ -74,7 +74,7 @@ export default function Products() {
           rawSizes: [item.size],
           discount: item.discount,
           flash: (item as any).flash || null,
-          addedAt: item.itemCode,
+          createdAt: Date.parse((item as any).createdAt || 0) || 0,
         });
       } else {
         const p = grouped.get(key);
@@ -82,10 +82,15 @@ export default function Products() {
         if (!p.rawSizes.includes(item.size)) p.rawSizes.push(item.size);
         if (!p.imageUrl && item.imageUrl) p.imageUrl = item.imageUrl;
         if (!p.flash && (item as any).flash) p.flash = (item as any).flash;
+        const c = Date.parse((item as any).createdAt || 0) || 0;
+        if (c > p.createdAt) p.createdAt = c;
       }
     });
     return Array.from(grouped.values());
-  }, [raw]);
+    // categoryFilter must be a dep: clicking a category tab re-filters this
+    // grouping — without it the memo serves the stale list and the click
+    // appears to do nothing.
+  }, [raw, categoryFilter]);
 
   const brands = useMemo(() => ["All", ...Array.from(new Set(products.map(p => p.brand))).sort()], [products]);
   const allSizes = useMemo(() => {
@@ -126,6 +131,7 @@ export default function Products() {
     if (sort === "price-low") f.sort((a, b) => (a.salePrice || a.price) - (b.salePrice || b.price));
     else if (sort === "price-high") f.sort((a, b) => (b.salePrice || b.price) - (a.salePrice || a.price));
     else if (sort === "name") f.sort((a, b) => a.name.localeCompare(b.name));
+    else if (sort === "newest") f.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     return f;
   }, [products, brandFilter, search, sizeFilter, sort]);
 

@@ -191,6 +191,7 @@ export default async function handler(req, res) {
         // unit_cost NEVER leaves the server here — this API feeds the public
         // website. Admin reads costs through the authenticated admin channel.
         edited: !!(r.updated_at && r.created_at && r.updated_at !== r.created_at),
+        createdAt: r.created_at || null,
       });
     }
 

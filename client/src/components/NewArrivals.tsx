@@ -18,7 +18,8 @@ export default function NewArrivals() {
       if (!existing || item.discount > existing.discount) seen.set(item.sku, item);
     });
     const unique = Array.from(seen.values());
-    return unique.sort((a:any,b:any)=>Number(b.itemCode)-Number(a.itemCode)).slice(0,12);
+    // Newest first by real creation time (item codes aren't numeric — AP006, DM3494…)
+    return unique.sort((a:any,b:any)=>(Date.parse(b.createdAt||0)||0)-(Date.parse(a.createdAt||0)||0)).slice(0,12);
   }, [data]);
 
   if (isLoading) return (
