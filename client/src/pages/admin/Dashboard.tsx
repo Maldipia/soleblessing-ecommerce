@@ -2550,16 +2550,23 @@ export default function AdminDashboard() {
   },[sbOrders]);
 
   // ── Sales & Reports: line-level P&L from cost snapshots ──
+  // Owner's rule: ONLY PAID items are sales (payment_status = verified).
+  // Per-item refunds (items[].refunded) are excluded from everything.
   const reportLines=useMemo(()=>{
     const out:any[]=[];
-    sbOrders.forEach(o=>{if(o.status==="cancelled")return;
-      (o.items||[]).forEach((it:any,idx:number)=>out.push({
-        oid:o.id,order:o.order_number,month:String(o.created_at||"").slice(0,7),
-        src:o.source||"website",code:String(it.id||"").trim(),name:it.name||"",size:it.size||"",
-        qty:it.qty||1,price:it.price||0,cost:typeof it.cost==="number"?it.cost:null,idx,created:o.created_at,
-      }));});
+    sbOrders.forEach(o=>{
+      if(o.status==="cancelled")return;
+      if(o.payment_status!=="verified")return;   // unpaid = not a sale yet
+      (o.items||[]).forEach((it:any,idx:number)=>{
+        if(it.refunded)return;                    // refunded line = not a sale
+        out.push({
+          oid:o.id,order:o.order_number,month:String(o.created_at||"").slice(0,7),
+          src:o.source||"website",code:String(it.id||"").trim(),name:it.name||"",size:it.size||"",
+          qty:it.qty||1,price:it.price||0,cost:typeof it.cost==="number"?it.cost:null,idx,created:o.created_at,
+        });});});
     return out;
   },[sbOrders]);
+  const refundedCount=useMemo(()=>{let n=0;sbOrders.forEach(o=>{if(o.status==="cancelled")return;(o.items||[]).forEach((it:any)=>{if(it.refunded)n++;});});return n;},[sbOrders]);
   const repTotals=useMemo(()=>{
     const t={rev:0,cogs:0,costedRev:0,lines:reportLines.length,costed:0};
     reportLines.forEach(l=>{t.rev+=l.price*l.qty;if(l.cost&&l.cost>0){t.cogs+=l.cost*l.qty;t.costedRev+=l.price*l.qty;t.costed++;}});
@@ -2630,6 +2637,18 @@ export default function AdminDashboard() {
       loadOrders();
     }catch(e:any){toast.error("Save failed: "+(e.message||e));}
     finally{setSavingGroup(null);}
+  };
+  const [refundOpen,setRefundOpen]=useState<string|null>(null);
+  const markRefunded=async(l:any)=>{
+    if(!confirm(`Mark as REFUNDED?\n\n${l.name} · ${l.size||"—"}\n${l.order} · sold ${fmt(l.price)}\n\nTatanggalin ito sa sales, profit, at Fill Costs.`))return;
+    const o=sbOrders.find(x=>x.id===l.oid);if(!o)return;
+    const items=[...(o.items||[])];
+    items[l.idx]={...items[l.idx],refunded:true,refunded_at:new Date().toISOString()};
+    try{
+      await sb.update("sb_orders",`id=eq.${l.oid}`,{items,updated_at:new Date().toISOString()});
+      toast.success(`Refunded — ${l.order}`);
+      setRefundOpen(null);loadOrders();
+    }catch(e:any){toast.error("Refund mark failed: "+(e.message||e));}
   };
   const focusNextCost=(key:string)=>{
     const inputs=Array.from(document.querySelectorAll<HTMLInputElement>("input[data-costkey]"));
@@ -4805,7 +4824,7 @@ export default function AdminDashboard() {
                 <div className="bg-white border border-gray-100 rounded-xl p-5">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Revenue (items)</p>
                   <p className="text-2xl font-black text-[#0d2430]">{fmt(repTotals.rev)}</p>
-                  <p className="text-[10px] text-gray-400">{repTotals.lines} lines · all time · excl. shipping</p>
+                  <p className="text-[10px] text-gray-400">{repTotals.lines} PAID lines · excl. shipping{refundedCount>0?` · ${refundedCount} refunded excluded`:""}</p>
                 </div>
                 <div className="bg-white border-l-4 border border-gray-100 border-l-amber-400 rounded-xl p-5">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">COGS (known)</p>
@@ -4827,7 +4846,7 @@ export default function AdminDashboard() {
               {missingCost.length>0&&(
                 <div className="bg-amber-50 border border-amber-200 rounded-xl px-5 py-3.5 flex items-center justify-between flex-wrap gap-2">
                   <p className="text-xs font-semibold text-amber-800">
-                    ⚠️ {missingCost.length} order lines have no unit cost — profit is understated.
+                    ⚠️ {missingCost.length} paid order lines have no unit cost — profit is understated.
                   </p>
                   <button onClick={()=>setRepTab("costs")}
                     className="bg-amber-500 text-white text-xs font-bold px-4 py-1.5 rounded-lg hover:bg-amber-600">Fill costs →</button>
@@ -4916,11 +4935,11 @@ export default function AdminDashboard() {
 
               {/* aligned one-line grid */}
               <div className="bg-white border border-gray-100 rounded-2xl overflow-x-auto">
-                <div className="min-w-[940px]">
-                  <div className="grid grid-cols-[92px_1fr_96px_140px_44px_110px_104px_108px] items-center gap-x-3 px-4 h-9 bg-gray-50/80 text-[9px] font-black uppercase tracking-[.12em] text-gray-400">
+                <div className="min-w-[980px]">
+                  <div className="grid grid-cols-[92px_1fr_96px_140px_44px_110px_104px_108px_40px] items-center gap-x-3 px-4 h-9 bg-gray-50/80 text-[9px] font-black uppercase tracking-[.12em] text-gray-400">
                     <span>Code</span><span>Item</span><span>Size</span><span>Order #</span>
                     <span className="text-center">Pcs</span><span className="text-right">Sold</span>
-                    <span className="text-right">Cost ₱</span><span className="text-center">Action</span>
+                    <span className="text-right">Cost ₱</span><span className="text-center">Action</span><span className="text-center">↩</span>
                   </div>
                   {costGroups.slice(0,groupsShown).map(g=>{
                     const codes=Array.from(g.codes as Set<string>);
@@ -4929,7 +4948,7 @@ export default function AdminDashboard() {
                     const n=g.lines.length;
                     const samePrice=(g.prices as number[]).every((p:number)=>p===g.prices[0]);
                     return (
-                      <div key={g.key} className="grid grid-cols-[92px_1fr_96px_140px_44px_110px_104px_108px] items-center gap-x-3 px-4 h-[46px] border-t border-gray-50 text-xs">
+                      <div key={g.key} className="relative grid grid-cols-[92px_1fr_96px_140px_44px_110px_104px_108px_40px] items-center gap-x-3 px-4 h-[46px] border-t border-gray-50 text-xs">
                         <span className={`text-[10px] font-black rounded-md px-1 py-0.5 text-center truncate ${isPO?"bg-amber-100 text-amber-700":"bg-gray-100 text-gray-500"}`}>{codeLabel}</span>
                         <span className="font-extrabold text-[13px] text-[#0d2430] truncate">{g.name}</span>
                         <span className="text-gray-500 font-bold truncate">{g.sizes.slice(0,2).join(", ")}{g.sizes.length>2?` +${g.sizes.length-2}`:""}</span>
@@ -4945,6 +4964,24 @@ export default function AdminDashboard() {
                         <button onClick={()=>{saveGroupCost(g);focusNextCost(g.key);}} disabled={!costDraft[g.key]||savingGroup===g.key}
                           className={`h-[31px] rounded-lg text-[11px] font-black text-white disabled:opacity-30 ${n>1?"bg-[#C9A84C] hover:bg-[#b8973f]":"bg-[#0d2430] hover:bg-[#122d3a]"}`}>
                           {savingGroup===g.key?"Saving…":n>1?`Save all ${n}`:"Save"}</button>
+                        <button title="Mark refunded" onClick={()=>n===1?markRefunded(g.lines[0]):setRefundOpen(refundOpen===g.key?null:g.key)}
+                          className="h-[30px] w-[34px] rounded-lg border-[1.5px] border-red-200 text-red-500 text-[13px] font-black hover:bg-red-50">↩</button>
+                        {refundOpen===g.key&&(
+                          <div className="absolute right-3 top-[44px] z-20 bg-white border border-gray-200 rounded-xl shadow-xl p-3.5 w-[340px]">
+                            <div className="flex justify-between items-center mb-2">
+                              <p className="text-[10px] font-black uppercase tracking-[.1em] text-gray-400">↩ Refund a line — {g.name}</p>
+                              <button onClick={()=>setRefundOpen(null)} className="text-gray-300 hover:text-gray-500 text-sm font-black">✕</button>
+                            </div>
+                            {g.lines.map((l:any)=>(
+                              <div key={`${l.oid}:${l.idx}`} className="flex items-center gap-2.5 py-2 border-t border-gray-50 first:border-t-0 text-xs">
+                                <span className="font-black">{l.size||"—"}</span>
+                                <span className="flex-1 text-gray-400 text-[11px] truncate">{l.order} · {fmt(l.price)}</span>
+                                <button onClick={()=>markRefunded(l)}
+                                  className="bg-red-50 border border-red-200 text-red-600 text-[10px] font-black px-2.5 py-1.5 rounded-lg hover:bg-red-100">Mark refunded</button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     );})}
                   {costGroups.length===0&&<div className="py-10 text-center text-sm text-gray-400">{missingCost.length===0?"Every line has a cost — report is 100% accurate 🎉":"No matches — clear the search or month filter."}</div>}
