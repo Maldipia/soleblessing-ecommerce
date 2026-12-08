@@ -27,6 +27,7 @@ export default function ApparelInventory() {
   const [ev, setEv] = useState<any>({});
   const [busy, setBusy] = useState(false);
   const [openSizes, setOpenSizes] = useState<string | null>(null);
+  const [draft, setDraft] = useState<{ size: string; qty: string }[]>([]);
   const [galSku, setGalSku] = useState<string | null>(null);
   const [gal, setGal] = useState<{ position: number; url: string }[]>([]);
   const [showAdd, setShowAdd] = useState(false);
@@ -66,6 +67,42 @@ export default function ApparelInventory() {
   const typeOf = (p: Prod) => (/type:\s*(\w+)/i.exec(p.notes || "")?.[1]) || "Apparel";
   const sizesText = (p: Prod) => p.rows.map(r => `${r.size}:${r.stock || 0}`).join(", ");
   const offPct = (p: Prod) => p.srp > 0 && p.sale > 0 && p.sale < p.srp ? Math.round((1 - p.sale / p.srp) * 100) : 0;
+
+  const openStock = (p: Prod) => {
+    if (openSizes === p.sku) { setOpenSizes(null); return; }
+    setDraft(p.rows.map(r => ({ size: String(r.size).toUpperCase(), qty: String(r.stock || 0) })));
+    setOpenSizes(p.sku);
+  };
+  // Size & Stock popover save: update/insert sizes; sizes removed via 🗑 → qty 0
+  const saveStock = async (p: Prod) => {
+    const names = draft.map(d => d.size);
+    if (new Set(names).size !== names.length) { toast.error("Duplicate size"); return; }
+    setBusy(true);
+    try {
+      const now = new Date().toISOString();
+      const existing = new Map(p.rows.map(r => [String(r.size).toUpperCase(), r]));
+      for (const d of draft) {
+        const qty = parseInt(d.qty) || 0;
+        const r = existing.get(d.size);
+        if (r) {
+          await sb.update("sb_inventory", `item_code=eq.${encodeURIComponent(r.item_code)}`, { stock: qty, status: qty > 0 ? "Available" : r.status, updated_at: now });
+          existing.delete(d.size);
+        } else {
+          await sb.insert("sb_inventory", {
+            item_code: `${p.sku}-${d.size.replace(/[^A-Z0-9]/g, "")}`, name: p.name, sku: p.sku, size: d.size,
+            srp: p.srp, selling_price: p.sale, unit_cost: p.cost, stock: qty,
+            status: "Available", condition: "New", brand: "SoleBlessing", category: "Apparel", tab: "APPAREL", notes: p.notes || null,
+          });
+        }
+      }
+      for (const r of existing.values()) {
+        await sb.update("sb_inventory", `item_code=eq.${encodeURIComponent(r.item_code)}`, { stock: 0, updated_at: now });
+      }
+      toast.success(`${p.sku} stock saved`);
+      setOpenSizes(null); load();
+    } catch (e: any) { toast.error("Save failed: " + (e.message || e)); }
+    finally { setBusy(false); }
+  };
 
   const startEdit = (p: Prod) => {
     setEditing(p.sku);
@@ -216,23 +253,43 @@ export default function ApparelInventory() {
                 <div className="min-w-[180px] flex-1">
                   {ed ? <input className={inp + " w-full font-bold"} value={ev.name} onChange={e => setEv({ ...ev, name: e.target.value })} />
                     : <div className="font-black text-[15px] text-[#0d2430]">{p.name}</div>}
-                  <div className="text-[11px] text-gray-400">{p.sku} · {typeOf(p)} · {counts[p.sku] || 0} photos</div>
+                  <div className="text-[11px] text-gray-400">{p.sku} · {counts[p.sku] || 0} photos</div>
+                  <span className="inline-block mt-1 bg-[#f0e9d8] text-[#8a6d25] text-[10px] font-black px-2.5 py-0.5 rounded-full">👕 {typeOf(p)}</span>
                 </div>
-                {/* sizes dropdown */}
+                {/* Size/Variant + Size & Stock popover */}
                 <div className="relative">
-                  {ed
-                    ? <input className={inp + " w-56 font-mono"} value={ev.sizes} onChange={e => setEv({ ...ev, sizes: e.target.value })} placeholder="FREE:4, XS:0, S:2" />
-                    : <button onClick={() => setOpenSizes(openSizes === p.sku ? null : p.sku)}
-                        className="border border-gray-200 rounded-lg px-3 py-2 text-[12px] font-bold text-[#0d2430] flex items-center gap-2">
-                        {p.rows.length === 1 ? `${p.rows[0].size}: ${p.rows[0].stock || 0}` : `${p.rows.length} sizes: ${p.qty}`} <span className="text-gray-400">▾</span>
-                      </button>}
-                  {openSizes === p.sku && !ed && (
-                    <div className="absolute z-20 mt-1 bg-white border border-gray-200 rounded-xl shadow-lg p-2 min-w-[140px]">
-                      {p.rows.map(r => (
-                        <div key={r.item_code} className="flex justify-between gap-6 px-2 py-1 text-[12px]">
-                          <b>{r.size}</b><span className={(r.stock || 0) > 0 ? "text-green-600 font-black" : "text-gray-300 font-bold"}>{r.stock || 0}</span>
-                        </div>
-                      ))}
+                  <div className="text-[9px] uppercase tracking-[.08em] text-gray-400 font-bold mb-1 text-center">Size/Variant</div>
+                  <button onClick={() => openStock(p)}
+                    className="border border-gray-200 rounded-xl px-3.5 py-2 text-[12px] font-bold text-[#0d2430] flex items-center gap-2 bg-white">
+                    {p.rows.length === 1 ? `${p.rows[0].size}: ${p.rows[0].stock || 0} unit${(p.rows[0].stock||0)===1?"":"s"}` : `${p.rows.length} sizes · ${p.qty}`} <span className="text-gray-400">{openSizes === p.sku ? "▴" : "▾"}</span>
+                  </button>
+                  {openSizes === p.sku && (
+                    <div className="absolute z-30 mt-1.5 bg-white border border-gray-200 rounded-2xl shadow-xl p-4 w-[300px]">
+                      <div className="text-[12px] font-black text-[#0d2430] mb-2">{p.sku} — Size &amp; Stock</div>
+                      <div className="bg-green-50/70 rounded-lg px-3 py-1.5 flex justify-between text-[10px] font-bold text-gray-500 uppercase tracking-[.06em]"><span>Size</span><span>Units</span></div>
+                      <div className="max-h-48 overflow-y-auto">
+                        {draft.map((d, i) => (
+                          <div key={d.size} className="flex items-center justify-between gap-2 px-2 py-1.5 border-b border-gray-50">
+                            <b className="text-[12px] w-16">{d.size}</b>
+                            <input type="number" min="0" value={d.qty}
+                              onChange={e => setDraft(x => x.map((y, j) => j === i ? { ...y, qty: e.target.value } : y))}
+                              className="w-16 border border-gray-200 rounded-lg px-2 py-1.5 text-[13px] font-bold text-center outline-none focus:border-[#C9A84C]" />
+                            <button onClick={() => setDraft(x => x.filter((_, j) => j !== i))} className="text-red-400 text-[13px] px-1" title="Remove size">🗑</button>
+                          </div>
+                        ))}
+                        {draft.length === 0 && <p className="text-[11px] text-gray-400 py-2 text-center">No sizes — add below</p>}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 mt-2.5">
+                        {["XS","S","M","L","XL","XXL","3XL","4XL","5XL","FREE SIZE"].filter(sz => !draft.some(d => d.size === sz)).map(sz => (
+                          <button key={sz} onClick={() => setDraft(x => [...x, { size: sz, qty: "0" }])}
+                            className="border border-gray-200 rounded-lg px-2.5 py-1 text-[10.5px] font-bold hover:border-[#C9A84C]">+ {sz}</button>
+                        ))}
+                      </div>
+                      <div className="flex justify-between items-center mt-3 text-[11px]"><span className="text-gray-500 font-bold">Total Stock:</span><b className="text-green-600">{draft.reduce((n, d) => n + (parseInt(d.qty) || 0), 0)} unit{draft.reduce((n, d) => n + (parseInt(d.qty) || 0), 0)===1?"":"s"}</b></div>
+                      <div className="flex gap-2 mt-3">
+                        <button onClick={() => setOpenSizes(null)} className="flex-1 border border-gray-200 rounded-full py-2 text-[11px] font-bold text-gray-500">Close</button>
+                        <button disabled={busy} onClick={() => saveStock(p)} className="flex-1 bg-[#0d2430] text-white rounded-full py-2 text-[11px] font-black">{busy ? "…" : "Save"}</button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -242,15 +299,27 @@ export default function ApparelInventory() {
                   <input className={inp + " w-20 text-right"} value={ev.sale} onChange={e => setEv({ ...ev, sale: e.target.value })} placeholder="Sale" />
                   <input className={inp + " w-20 text-right"} value={ev.cost} onChange={e => setEv({ ...ev, cost: e.target.value })} placeholder="Cost" />
                 </> : <>
-                  <div className="text-[14px] font-bold text-[#0d2430] tabular-nums w-20 text-right">{peso(p.srp)}</div>
-                  <div className="flex items-center gap-1.5 w-28 justify-end">
-                    <span className="text-[15px] font-black text-red-600 tabular-nums">{peso(p.sale)}</span>
-                    {off > 0 && <span className="bg-red-600 text-white text-[9.5px] font-black px-1.5 py-0.5 rounded-md">-{off}%</span>}
+                  <div className="text-center">
+                    <div className="text-[9px] uppercase tracking-[.08em] text-gray-400 font-bold mb-1">Unit Cost</div>
+                    <div className="bg-green-50 text-green-700 font-black text-[13px] tabular-nums rounded-lg px-3 py-1.5">{peso(p.cost)}</div>
                   </div>
-                  <div className="text-[12px] font-bold text-[#8a6d25] tabular-nums w-20 text-right" title="Unit cost (internal)">{peso(p.cost)} <span className="text-[9px]">cost</span></div>
+                  <div className="text-center">
+                    <div className="text-[9px] uppercase tracking-[.08em] text-gray-400 font-bold mb-1">SRP</div>
+                    <div className="bg-gray-100 text-gray-500 font-bold text-[13px] tabular-nums rounded-lg px-3 py-1.5 line-through">{peso(p.srp)}</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="bg-red-600 text-white rounded-xl px-4 py-1 leading-tight">
+                      <div className="text-[9px] font-bold uppercase tracking-[.06em] opacity-90">Sale Price</div>
+                      <div className="text-[16px] font-black tabular-nums">{peso(p.sale)}</div>
+                    </div>
+                    {off > 0 && <div className="text-red-600 text-[11px] font-black mt-0.5">-{off}%</div>}
+                  </div>
                 </>}
-                {/* units */}
-                <div className={`text-[12.5px] font-black w-16 text-right ${p.qty ? "text-green-600" : "text-red-400"}`}>{p.qty} units</div>
+                {/* stock */}
+                <div className="text-center w-16">
+                  <div className="text-[9px] uppercase tracking-[.08em] text-gray-400 font-bold mb-1">📦 Stock</div>
+                  <div className={`text-[13px] font-black ${p.qty ? "text-green-600" : "text-red-400"}`}>{p.qty} unit{p.qty===1?"":"s"}</div>
+                </div>
                 {/* visibility toggle */}
                 <button disabled={busy || ed} onClick={() => toggleLive(p)} title={p.live ? "Visible on website — click to hide" : "Hidden — click to show"}
                   className={`w-11 h-6 rounded-full relative transition-colors flex-shrink-0 ${p.live ? "bg-[#0d2430]" : "bg-gray-200"}`}>
