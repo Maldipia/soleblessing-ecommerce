@@ -68,6 +68,16 @@ export default function ApparelInventory() {
   const sizesText = (p: Prod) => p.rows.map(r => `${r.size}:${r.stock || 0}`).join(", ");
   const offPct = (p: Prod) => p.srp > 0 && p.sale > 0 && p.sale < p.srp ? Math.round((1 - p.sale / p.srp) * 100) : 0;
 
+  // every new size row needs a catalog thumbnail (gallery photo 1)
+  const linkThumb = async (itemCode: string, sku: string) => {
+    const t = thumbs[sku]; if (!t) return;
+    try {
+      await sb.upsert("product_image_cache", "on_conflict=item_code", {
+        item_code: itemCode, sku, supabase_url: t.split("?")[0] + "?v=" + Date.now(), sync_status: "OK", synced_at: new Date().toISOString(),
+      });
+    } catch { /* thumbnail is best-effort */ }
+  };
+
   const openStock = (p: Prod) => {
     if (openSizes === p.sku) { setOpenSizes(null); return; }
     setDraft(p.rows.map(r => ({ size: String(r.size).toUpperCase(), qty: String(r.stock || 0) })));
@@ -93,6 +103,7 @@ export default function ApparelInventory() {
             srp: p.srp, selling_price: p.sale, unit_cost: p.cost, stock: qty,
             status: "Available", condition: "New", brand: "SoleBlessing", category: "Apparel", tab: "APPAREL", notes: p.notes || null,
           });
+          await linkThumb(`${p.sku}-${d.size.replace(/[^A-Z0-9]/g, "")}`, p.sku);
         }
       }
       for (const r of existing.values()) {
@@ -161,6 +172,7 @@ export default function ApparelInventory() {
             srp, selling_price: sale, unit_cost: cost, stock: qty,
             status: "Available", condition: "New", brand: "SoleBlessing", category: "Apparel", tab: "APPAREL", notes: p.notes || null,
           });
+          await linkThumb(`${p.sku}-${sz.replace(/[^A-Z0-9]/g, "")}`, p.sku);
         }
       }
       for (const r of existing.values()) {
