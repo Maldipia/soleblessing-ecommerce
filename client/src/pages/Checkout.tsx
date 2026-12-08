@@ -25,6 +25,9 @@ export default function Checkout() {
   const [error, setError] = useState("");
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [perPairFee, setPerPairFee] = useState(25000); // ₱250 shipping per pair
+  // Apparel ships on its own scale: ₱150 first piece, +₱100 each extra piece
+  const [apparelFirst, setApparelFirst] = useState(15000);
+  const [apparelAddl, setApparelAddl] = useState(10000);
 
   // Promo code state
   const [promoCode, setPromoCode] = useState("");
@@ -57,6 +60,8 @@ export default function Checkout() {
           }
           if (r.key === "shipping") {
             if (typeof v.per_item === "number" && v.per_item > 0) setPerPairFee(v.per_item);
+            if (typeof v.apparel_first === "number" && v.apparel_first > 0) setApparelFirst(v.apparel_first);
+            if (typeof v.apparel_addl === "number" && v.apparel_addl > 0) setApparelAddl(v.apparel_addl);
           }
         });
       } catch(e) {
@@ -71,8 +76,13 @@ export default function Checkout() {
     })();
   }, []);
 
-  const pairCount = items.reduce((s, i) => s + i.qty, 0);
-  const shipping = perPairFee * pairCount; // ₱250 per pair, no free-shipping tier
+  // Apparel pieces ride their own SF scale (₱150 + ₱100/extra); shoes & the
+  // rest stay ₱250 per pair. Mixed cart = both fees added together.
+  const isApparel = (i: any) => String(i.category || "").toLowerCase() === "apparel" || /^AP\d/i.test(String(i.id || ""));
+  const apparelCount = items.reduce((s, i) => s + (isApparel(i) ? i.qty : 0), 0);
+  const pairCount = items.reduce((s, i) => s + (isApparel(i) ? 0 : i.qty), 0);
+  const shipping = perPairFee * pairCount
+    + (apparelCount > 0 ? apparelFirst + apparelAddl * (apparelCount - 1) : 0);
   const discount = promoApplied ? (() => {
     const p = promoApplied;
     if (p.discount_type === "percent") return Math.round(total * p.discount_value / 100);

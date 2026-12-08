@@ -32,6 +32,10 @@ export default function Products() {
   });
   const [brandFilter, setBrandFilter] = useState("All");
   const [sizeFilter, setSizeFilter] = useState("");
+  // Honor ?category= (apparel, perfume, gadgets…) — nav menus link here
+  const [categoryFilter] = useState(() => {
+    try { return (new URLSearchParams(window.location.search).get("category") || "").toLowerCase(); } catch { return ""; }
+  });
   const [sort, setSort] = useState("newest");
   const [showFilters, setShowFilters] = useState(false);
 
@@ -40,6 +44,7 @@ export default function Products() {
     if (!raw) return [];
     const grouped = new Map<string, any>();
     raw.forEach(item => {
+      if (categoryFilter && String(item.category || "Sneakers").toLowerCase() !== categoryFilter) return;
       const key = item.sku || item.itemCode;
       const sz = normalizeSize(item.size);
       if (!grouped.has(key)) {

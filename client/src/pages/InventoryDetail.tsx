@@ -9,6 +9,51 @@ import { toast } from "sonner";
 import { useCart } from "@/contexts/CartContext";
 import { ReviewList } from "@/components/ReviewList";
 import { ReviewForm } from "@/components/ReviewForm";
+import { sb } from "@/lib/supabase";
+
+// 📸 multi-photo gallery: photos live in sb_product_images keyed by the SKU
+// (no spaces). >1 photo → slider with arrows/thumbnails that auto-advances
+// every 2s and pauses while the customer is touching/hovering it.
+function Gallery({ images, alt, overlay }: { images: string[]; alt: string; overlay?: React.ReactNode }) {
+  const [idx, setIdx] = useState(0);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (images.length < 2 || paused) return;
+    const t = setInterval(() => setIdx(i => (i + 1) % images.length), 2000);
+    return () => clearInterval(t);
+  }, [images.length, paused]);
+  const go = (d: number) => { setPaused(true); setIdx(i => (i + d + images.length) % images.length); };
+  return (
+    <div>
+      <div className="relative bg-[#f6f6f5] overflow-hidden aspect-square rounded-2xl"
+        onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onTouchStart={() => setPaused(true)}>
+        <img src={images[idx]} alt={alt} className="w-full h-full object-contain" data-testid="gallery-main" />
+        {images.length > 1 && (<>
+          <button aria-label="Previous photo" onClick={() => go(-1)}
+            className="absolute left-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 border border-gray-200 font-black text-lg flex items-center justify-center">‹</button>
+          <button aria-label="Next photo" onClick={() => go(1)}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 border border-gray-200 font-black text-lg flex items-center justify-center">›</button>
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1.5">
+            {images.map((_, i) => (
+              <span key={i} className={`rounded-full transition-all ${i === idx ? "bg-[#FF5A1F] w-4 h-1.5" : "bg-white/80 w-1.5 h-1.5"}`} />
+            ))}
+          </div>
+        </>)}
+        {overlay}
+      </div>
+      {images.length > 1 && (
+        <div className="flex gap-2 mt-2.5">
+          {images.map((u, i) => (
+            <button key={u} onClick={() => { setPaused(true); setIdx(i); }}
+              className={`w-[72px] h-[72px] rounded-xl overflow-hidden border-2 ${i === idx ? "border-[#FF5A1F]" : "border-transparent opacity-70"}`}>
+              <img src={u} alt="" className="w-full h-full object-cover" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // ⚡ ticking countdown + urgency line, shown only while a flash campaign covers this pair
 function FlashCountdown({ endsAt }: { endsAt: string }) {
@@ -38,6 +83,7 @@ export default function InventoryDetail() {
   const [, setLocation] = useLocation();
   const { addItem, items: cartItems } = useCart();
   const itemCode = params.itemCode || "";
+  const [gallery, setGallery] = useState<string[]>([]);
 
   const { data: inventoryProducts, isLoading } = useInventory();
   const [selectedSize, setSelectedSize] = useState<string>("");
@@ -65,6 +111,17 @@ export default function InventoryDetail() {
     return { product: { ...mainProduct, imageUrl: hero }, allSizes: sizes, selectedProduct: selected || mainProduct };
   }, [inventoryProducts, itemCode, selectedSize]);
 
+  // Extra photos for the gallery (keyed by SKU without spaces in sb_product_images)
+  useEffect(() => {
+    const key = (product?.sku || "").replace(/\s+/g, "");
+    if (!key) { setGallery([]); return; }
+    let on = true;
+    sb.select("sb_product_images", `select=url,position&item_code=eq.${encodeURIComponent(key)}&order=position`)
+      .then((rows: any[]) => { if (on) setGallery((rows || []).map(r => r.url)); })
+      .catch(() => { if (on) setGallery([]); });
+    return () => { on = false; };
+  }, [product?.sku]);
+
   // Single-size items (e.g. shoe care products) need no size choice — preselect it.
   useEffect(() => {
     if (!selectedSize && allSizes.length === 1 && allSizes[0].status?.toUpperCase().includes("AVAILABLE")) {
@@ -83,6 +140,7 @@ export default function InventoryDetail() {
       size: selectedSize,
       price: selectedProduct.sellingPrice > 0 ? selectedProduct.sellingPrice : selectedProduct.srp,
       imageUrl: selectedProduct.imageUrl || product.imageUrl || undefined,
+      category: (selectedProduct as any).category || (product as any).category || undefined,
     });
     setAddedToCart(true);
     // no toast — the cart drawer opens and confirms, and the toast was
@@ -128,23 +186,29 @@ export default function InventoryDetail() {
         </button>
 
         <div className="grid md:grid-cols-2 gap-7 lg:gap-16">
-          {/* Image */}
+          {/* Image / gallery */}
           <div className="space-y-3">
-            <div className="relative bg-[#f6f6f5] overflow-hidden aspect-square rounded-2xl">
-              {product.imageUrl
-                ? <img src={product.imageUrl} alt={product.name} className="w-full h-full object-contain" />
-                : <div className="w-full h-full flex items-center justify-center text-8xl opacity-20">👟</div>}
-              <div className="absolute bottom-3 right-3 bg-[#0a0a0a]/90 text-white px-3.5 py-2 flex items-center gap-2 rounded-full">
-                <QrCode className="h-3.5 w-3.5 text-[#FF5A1F]" />
-                <span className="text-[9.5px] font-black tracking-[.1em] uppercase">Scan In-Store</span>
-              </div>
-              <div className="absolute top-3 left-3 flex flex-col gap-1.5 items-start">
-                {flash ? <span className="bg-red-600 text-white text-[9px] font-black px-2.5 py-1 uppercase rounded-full tracking-[.06em] animate-pulse">⚡ Flash Sale {discount > 0 ? `${discount}% Off` : ""}</span>
-                  : discount > 0 && <span className="bg-[#FF5A1F] text-white text-[9px] font-black px-2.5 py-1 uppercase rounded-full tracking-[.06em]">Sale {discount}% Off</span>}
-                {availableCount === 1 && <span className="bg-white text-[#0a0a0a] border-[1.5px] border-[#0a0a0a] text-[9px] font-black px-2.5 py-1 uppercase rounded-full tracking-[.06em]">Last Pair</span>}
-                {availableCount > 1 && availableCount <= 3 && <span className="bg-[#0a0a0a] text-white text-[9px] font-black px-2.5 py-1 uppercase rounded-full tracking-[.06em]">Low Stock</span>}
-              </div>
-            </div>
+            {(() => {
+              const imgs = gallery.length > 0 ? gallery : (product.imageUrl ? [product.imageUrl] : []);
+              const overlay = (<>
+                <div className="absolute bottom-3 right-3 bg-[#0a0a0a]/90 text-white px-3.5 py-2 flex items-center gap-2 rounded-full">
+                  <QrCode className="h-3.5 w-3.5 text-[#FF5A1F]" />
+                  <span className="text-[9.5px] font-black tracking-[.1em] uppercase">Scan In-Store</span>
+                </div>
+                <div className="absolute top-3 left-3 flex flex-col gap-1.5 items-start">
+                  {flash ? <span className="bg-red-600 text-white text-[9px] font-black px-2.5 py-1 uppercase rounded-full tracking-[.06em] animate-pulse">⚡ Flash Sale {discount > 0 ? `${discount}% Off` : ""}</span>
+                    : discount > 0 && <span className="bg-[#FF5A1F] text-white text-[9px] font-black px-2.5 py-1 uppercase rounded-full tracking-[.06em]">Sale {discount}% Off</span>}
+                  {availableCount === 1 && <span className="bg-white text-[#0a0a0a] border-[1.5px] border-[#0a0a0a] text-[9px] font-black px-2.5 py-1 uppercase rounded-full tracking-[.06em]">Last Pair</span>}
+                  {availableCount > 1 && availableCount <= 3 && <span className="bg-[#0a0a0a] text-white text-[9px] font-black px-2.5 py-1 uppercase rounded-full tracking-[.06em]">Low Stock</span>}
+                </div>
+              </>);
+              return imgs.length > 0
+                ? <Gallery images={imgs} alt={product.name} overlay={overlay} />
+                : <div className="relative bg-[#f6f6f5] overflow-hidden aspect-square rounded-2xl">
+                    <div className="w-full h-full flex items-center justify-center text-8xl opacity-20">👟</div>
+                    {overlay}
+                  </div>;
+            })()}
             <div className="bg-[#0a0a0a] px-5 py-4 flex items-center gap-4 rounded-2xl">
               <QrCode className="h-8 w-8 text-[#FF5A1F] flex-shrink-0" />
               <div>
@@ -239,6 +303,7 @@ export default function InventoryDetail() {
                     size: selectedSize,
                     price: selectedProduct.sellingPrice > 0 ? selectedProduct.sellingPrice : selectedProduct.srp,
                     imageUrl: selectedProduct.imageUrl || product.imageUrl || undefined,
+                    category: (selectedProduct as any).category || (product as any).category || undefined,
                   }, { drawer: false });
                   setLocation("/checkout");
                 }}

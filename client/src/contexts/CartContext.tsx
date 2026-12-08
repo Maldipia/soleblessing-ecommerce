@@ -10,6 +10,7 @@ export interface CartItem {
   price: number;       // in centavos
   imageUrl?: string;
   qty: number;
+  category?: string;   // "Apparel" gets its own shipping-fee scale at checkout
 }
 
 interface CartContextType {

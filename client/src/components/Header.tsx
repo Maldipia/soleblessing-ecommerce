@@ -61,6 +61,7 @@ export default function Header() {
     { label: "Home", path: "/" },
     { label: "New Drop", path: "/products?sort=newest" },
     { label: "Sneakers", path: "/products", mega: true },
+    { label: "Apparels", path: "/products?category=apparel" },
     { label: "Perfume", path: "/products?category=perfume", mega: true },
     { label: "Gadgets", path: "/products?category=gadgets", mega: true },
     { label: "Sale 🔥", path: "/clearance", highlight: true },
