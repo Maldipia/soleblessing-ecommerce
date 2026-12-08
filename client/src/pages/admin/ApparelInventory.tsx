@@ -109,23 +109,23 @@ export default function ApparelInventory() {
   const qrImg = (code: string) => `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=4&data=${encodeURIComponent("https://soleblessingofficial.com/inventory/" + code)}`;
   const esc = (x: any) => String(x ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" } as any)[c]);
   const printTags = (p: Prod) => {
-    const tags: Row[] = [];
-    const anyStock = p.rows.some(r => (r.stock || 0) > 0);
-    p.rows.forEach(r => { const n = anyStock ? (r.stock || 0) : 1; for (let i = 0; i < n; i++) tags.push(r); });
-    if (!tags.length) { toast.error("No pieces to tag — set quantities first"); return; }
+    // ONE QR per product (owner's rule) — the tag links to the product page
+    // (/inventory/<SKU>), same link for every size. The sheet repeats the
+    // same tag so she can cut one per piece; reprint anytime.
+    const copies = Math.min(Math.max(p.qty, 8), 40);
     const w = window.open("", "_blank"); if (!w) { toast.error("Allow pop-ups to print tags"); return; }
+    const qr = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=4&data=${encodeURIComponent("https://soleblessingofficial.com/inventory/" + p.sku)}`;
+    const one = `<div class="s"><img src="${qr}"><div class="c">${esc(p.sku)}</div><div class="m">${esc(p.name)}</div></div>`;
     w.document.write(`<!doctype html><html><head><title>${esc(p.sku)} tags</title><style>
       @page{size:A4;margin:8mm}body{margin:0;font-family:Arial,sans-serif}
       .g{display:grid;grid-template-columns:repeat(4,1fr);gap:3mm}
       .s{border:1px dashed #bbb;border-radius:2mm;padding:2mm;text-align:center;break-inside:avoid}
       .s img{width:28mm;height:28mm}.c{font:700 11pt monospace}.m{font-size:7pt;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .sz{font:900 13pt Arial;margin-top:.5mm}.p{font:900 10pt Arial}
-    </style></head><body><div class="g">${tags.map(r => `<div class="s"><img src="${qrImg(r.item_code)}"><div class="c">${esc(r.item_code)}</div><div class="m">${esc(p.name)}</div><div class="sz">${esc(r.size)}</div></div>`).join("")}</div>
+    </style></head><body><div class="g">${Array(copies).fill(one).join("")}</div>
     <script>window.onload=()=>setTimeout(()=>window.print(),600)<\/script></body></html>`);
     w.document.close();
-    toast.success(`${tags.length} tag${tags.length === 1 ? "" : "s"} ready to print`);
+    toast.success(`${copies} copies of the ${p.sku} tag — same QR, cut as needed`);
   };
-
   const startEdit = (p: Prod) => {
     setEditing(p.sku);
     setEv({ name: p.name, sizes: sizesText(p), srp: String(Math.round(p.srp / 100) || ""), sale: String(Math.round(p.sale / 100) || ""), cost: String(Math.round(p.cost / 100) || "") });

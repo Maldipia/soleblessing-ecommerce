@@ -91,7 +91,11 @@ export default function InventoryDetail() {
 
   const { product, allSizes, selectedProduct } = useMemo(() => {
     if (!inventoryProducts || !itemCode) return { product: null, allSizes: [], selectedProduct: null };
-    const mainProduct = inventoryProducts.find(p => p.itemCode === itemCode);
+    // Exact item code first; else treat the URL as a product-level link
+    // (/inventory/AP001 = the SKU) — what the one-QR-per-product tags use.
+    const norm = (s: string) => (s || "").toUpperCase().replace(/[\s-]/g, "");
+    const mainProduct = inventoryProducts.find(p => p.itemCode === itemCode)
+      || inventoryProducts.find(p => norm(p.sku) === norm(itemCode));
     if (!mainProduct) return { product: null, allSizes: [], selectedProduct: null };
     const sameSkuProducts = inventoryProducts.filter(p => p.sku === mainProduct.sku);
     // One button per size (several pairs can share a size); prefer an available pair.
