@@ -22,6 +22,10 @@ export default async function handler(req, res) {
   const { password, sku = '', content_type = 'image/jpeg', base64 } = body || {};
   // Canonical code: uppercase, whitespace stripped — photo lands on the exact item
   const item_code = String((body || {}).item_code || '').replace(/\s+/g, '').toUpperCase();
+  // Gallery mode (apparel multi-photo): position 1..8 stores the photo as
+  // products/<CODE>-<pos> and upserts sb_product_images; position 1 also
+  // becomes the catalog thumbnail for every inventory row of that SKU.
+  const gallery_position = parseInt((body || {}).gallery_position, 10) || 0;
 
   const cred = await guardedVerify(req, { password, token: body && body.token }, 'upload-image');
   if (!(cred)) return res.status(401).json({ error: 'unauthorized' });
@@ -34,7 +38,9 @@ export default async function handler(req, res) {
     if (buf.length > 5 * 1024 * 1024) return res.status(413).json({ error: 'max 5MB' });
 
     const ext = content_type === 'image/png' ? 'png' : content_type === 'image/webp' ? 'webp' : 'jpg';
-    const path = `products/${item_code}.${ext}`;
+    const path = gallery_position > 0
+      ? `products/${item_code}-${gallery_position}.${ext}`
+      : `products/${item_code}.${ext}`;
 
     const up = await fetch(`${SUPABASE_URL}/storage/v1/object/product-images/${path}`, {
       method: 'POST',
@@ -48,6 +54,40 @@ export default async function handler(req, res) {
     if (!up.ok) return res.status(502).json({ error: await up.text() });
 
     const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/product-images/${path}?v=${Date.now()}`;
+
+    if (gallery_position > 0 && gallery_position <= 8) {
+      // gallery photo: upsert sb_product_images (keyed by SKU-level code)
+      const g = await fetch(`${SUPABASE_URL}/rest/v1/sb_product_images?on_conflict=item_code,position`, {
+        method: 'POST',
+        headers: {
+          apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal',
+          'x-sb-actor': 'admin photo upload',
+        },
+        body: JSON.stringify({ item_code, position: gallery_position, url: publicUrl.split('?')[0] }),
+      });
+      if (!g.ok) return res.status(502).json({ error: await g.text() });
+      if (gallery_position === 1) {
+        // first photo doubles as the catalog thumbnail on every row of the SKU
+        const rows = await fetch(`${SUPABASE_URL}/rest/v1/sb_inventory?select=item_code,sku&sku=eq.${encodeURIComponent(sku || item_code)}`, {
+          headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` },
+        }).then(r => r.ok ? r.json() : []);
+        for (const r of rows) {
+          await fetch(`${SUPABASE_URL}/rest/v1/product_image_cache?on_conflict=item_code`, {
+            method: 'POST',
+            headers: {
+              apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`,
+              'Content-Type': 'application/json',
+              Prefer: 'resolution=merge-duplicates,return=minimal',
+              'x-sb-actor': 'admin photo upload',
+            },
+            body: JSON.stringify({ item_code: r.item_code, sku: r.sku, supabase_url: publicUrl, sync_status: 'OK', synced_at: new Date().toISOString(), updated_at: new Date().toISOString() }),
+          });
+        }
+      }
+      return res.status(200).json({ ok: true, url: publicUrl, gallery_position });
+    }
 
     const cache = await fetch(`${SUPABASE_URL}/rest/v1/product_image_cache?on_conflict=item_code`, {
       method: 'POST',

@@ -1,5 +1,6 @@
 import { trpc } from "@/lib/trpc";
 import { sbAdmin as sb, adminCred } from "@/lib/supabaseAdmin";
+import ApparelInventory from "./ApparelInventory";
 import InvoiceEditor from "./InvoiceEditor";
 import { useLocation } from "wouter";
 import { useState, useMemo, useEffect, useRef } from "react";
@@ -50,7 +51,7 @@ import AdminPromos from "./Promos";
 import ShoeCleanerCampaign from "./ShoeCleanerCampaign";
 import ScanStation from "./ScanStation";
 
-type Section = "scan"|"overview"|"products"|"orders"|"customers"|"intake"|"reports"|"promos"|"flash"|"campaign"|"social"|"settings"|"analytics"|"system";
+type Section = "scan"|"overview"|"products"|"apparel"|"orders"|"customers"|"intake"|"reports"|"promos"|"flash"|"campaign"|"social"|"settings"|"analytics"|"system";
 
 const ADMIN_KEY = "sb_admin_v1";
 const fmt = (c: number) => `₱${(c/100).toLocaleString("en-PH")}`;
@@ -2850,6 +2851,7 @@ export default function AdminDashboard() {
     {id:"reports"   as Section, icon:DollarSign,      label:"Sales & Reports",       group:"Sales & Orders"},
     {id:"intake"    as Section, icon:QrCode,          label:"Latest Inventory",      group:"Inventory"},
     {id:"products"  as Section, icon:Package,         label:"Products & Inventory",  group:"Inventory"},
+    {id:"apparel"   as Section, icon:Package,         label:"Apparels Inventory",    group:"Inventory"},
     {id:"flash"     as Section, icon:Zap,             label:"Promotions",            group:"Marketing"},
     {id:"promos"    as Section, icon:Ticket,          label:"Vouchers & Promos",     group:"Marketing"},
     {id:"campaign"  as Section, icon:Sparkles,        label:"Shoe Cleaner Campaign", group:"Marketing"},
@@ -3224,6 +3226,8 @@ export default function AdminDashboard() {
           )}
 
           {/* ── PRODUCTS (unified: Sheets + Custom) ── */}
+          {section==="apparel"&&<ApparelInventory/>}
+
           {section==="products"&&(
             <div className="space-y-6">
 

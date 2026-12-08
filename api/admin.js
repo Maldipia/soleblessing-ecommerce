@@ -73,6 +73,7 @@ const ALLOWED = new Set([
   'sb_orders','sb_products','sb_promos','sb_settings','sb_reviews',
   'sb_promo_uses','sb_loyalty','sb_loyalty_transactions','sb_wishlist_log','sb_inventory',
   'sync_log','sb_deleted_orders','sb_customers','sb_order_log','sb_order_requests',
+  'sb_product_images',
 ]);
 
 export default async function handler(req, res) {
