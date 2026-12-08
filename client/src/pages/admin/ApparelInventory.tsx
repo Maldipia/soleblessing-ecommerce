@@ -120,7 +120,7 @@ export default function ApparelInventory() {
       .s{border:1px dashed #bbb;border-radius:2mm;padding:2mm;text-align:center;break-inside:avoid}
       .s img{width:28mm;height:28mm}.c{font:700 11pt monospace}.m{font-size:7pt;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .sz{font:900 13pt Arial;margin-top:.5mm}.p{font:900 10pt Arial}
-    </style></head><body><div class="g">${tags.map(r => `<div class="s"><img src="${qrImg(r.item_code)}"><div class="c">${esc(r.item_code)}</div><div class="m">${esc(p.name)}</div><div class="sz">${esc(r.size)}</div><div class="p">₱${Math.round((r.selling_price || 0) / 100).toLocaleString()}</div></div>`).join("")}</div>
+    </style></head><body><div class="g">${tags.map(r => `<div class="s"><img src="${qrImg(r.item_code)}"><div class="c">${esc(r.item_code)}</div><div class="m">${esc(p.name)}</div><div class="sz">${esc(r.size)}</div></div>`).join("")}</div>
     <script>window.onload=()=>setTimeout(()=>window.print(),600)<\/script></body></html>`);
     w.document.close();
     toast.success(`${tags.length} tag${tags.length === 1 ? "" : "s"} ready to print`);
