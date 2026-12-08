@@ -104,6 +104,28 @@ export default function ApparelInventory() {
     finally { setBusy(false); }
   };
 
+  // 🏷️ Zara-style clothing tags: one sticker per PIECE (qty copies per size),
+  // QR → that item's live product page (price + sizes + checkout).
+  const qrImg = (code: string) => `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=4&data=${encodeURIComponent("https://soleblessingofficial.com/inventory/" + code)}`;
+  const esc = (x: any) => String(x ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" } as any)[c]);
+  const printTags = (p: Prod) => {
+    const tags: Row[] = [];
+    const anyStock = p.rows.some(r => (r.stock || 0) > 0);
+    p.rows.forEach(r => { const n = anyStock ? (r.stock || 0) : 1; for (let i = 0; i < n; i++) tags.push(r); });
+    if (!tags.length) { toast.error("No pieces to tag — set quantities first"); return; }
+    const w = window.open("", "_blank"); if (!w) { toast.error("Allow pop-ups to print tags"); return; }
+    w.document.write(`<!doctype html><html><head><title>${esc(p.sku)} tags</title><style>
+      @page{size:A4;margin:8mm}body{margin:0;font-family:Arial,sans-serif}
+      .g{display:grid;grid-template-columns:repeat(4,1fr);gap:3mm}
+      .s{border:1px dashed #bbb;border-radius:2mm;padding:2mm;text-align:center;break-inside:avoid}
+      .s img{width:28mm;height:28mm}.c{font:700 11pt monospace}.m{font-size:7pt;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .sz{font:900 13pt Arial;margin-top:.5mm}.p{font:900 10pt Arial}
+    </style></head><body><div class="g">${tags.map(r => `<div class="s"><img src="${qrImg(r.item_code)}"><div class="c">${esc(r.item_code)}</div><div class="m">${esc(p.name)}</div><div class="sz">${esc(r.size)}</div><div class="p">₱${Math.round((r.selling_price || 0) / 100).toLocaleString()}</div></div>`).join("")}</div>
+    <script>window.onload=()=>setTimeout(()=>window.print(),600)<\/script></body></html>`);
+    w.document.close();
+    toast.success(`${tags.length} tag${tags.length === 1 ? "" : "s"} ready to print`);
+  };
+
   const startEdit = (p: Prod) => {
     setEditing(p.sku);
     setEv({ name: p.name, sizes: sizesText(p), srp: String(Math.round(p.srp / 100) || ""), sale: String(Math.round(p.sale / 100) || ""), cost: String(Math.round(p.cost / 100) || "") });
@@ -335,6 +357,8 @@ export default function ApparelInventory() {
                     <a href={`/inventory/${encodeURIComponent(p.rows[0]?.item_code || "")}`} target="_blank" rel="noreferrer"
                       className="text-[11px] font-bold border border-gray-200 px-4 py-2 rounded-full hover:border-[#C9A84C]">View</a>
                     <button disabled={busy} onClick={() => delProduct(p)} className="text-[11px] font-bold border border-red-200 text-red-500 px-3.5 py-2 rounded-full hover:bg-red-50">Delete</button>
+                    <button onClick={() => printTags(p)} title="Print clothing tags — one QR sticker per piece, scans to the product page"
+                      className="text-[11px] font-black border border-[#0d2430] bg-[#0d2430] text-white px-3.5 py-2 rounded-full hover:opacity-85">⬚ QR Tags</button>
                   </>}
                 </div>
               </div>
