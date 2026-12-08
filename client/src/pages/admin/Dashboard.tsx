@@ -2587,6 +2587,56 @@ export default function AdminDashboard() {
   const missingCost=useMemo(()=>reportLines.filter(l=>!(l.cost&&l.cost>0)).sort((a,b)=>+new Date(b.created)-+new Date(a.created)),[reportLines]);
   const [costDraft,setCostDraft]=useState<Record<string,string>>({});
   const [missingShown,setMissingShown]=useState(20);
+  // ── Fill Costs tab: one line per MODEL (grouped by name), aligned grid ──
+  const [repTab,setRepTab]=useState<"overview"|"costs">("overview");
+  const [costSearch,setCostSearch]=useState("");
+  const [costMonth,setCostMonth]=useState("");   // "" = all, else "YYYY-MM"
+  const costMonths=useMemo(()=>Array.from(new Set(missingCost.map(l=>l.month))).sort((a,b)=>b.localeCompare(a)),[missingCost]);
+  const costGroups=useMemo(()=>{
+    const q=costSearch.trim().toLowerCase();
+    const m=new Map<string,any>();
+    missingCost.forEach(l=>{
+      if(costMonth&&l.month!==costMonth)return;
+      if(q&&!(`${l.name} ${l.code} ${l.order}`.toLowerCase().includes(q)))return;
+      const key=(l.name||"(no name)").toUpperCase().trim();
+      const g=m.get(key)||{key,name:l.name||"(no name)",lines:[] as any[],codes:new Set<string>(),sizes:[] as string[],orders:[] as string[],prices:[] as number[],newest:l.created};
+      g.lines.push(l);
+      if(l.code)g.codes.add(l.code.toUpperCase());
+      if(l.size&&!g.sizes.includes(l.size))g.sizes.push(l.size);
+      if(!g.orders.includes(l.order))g.orders.push(l.order);
+      g.prices.push(l.price);
+      if(+new Date(l.created)>+new Date(g.newest))g.newest=l.created;
+      m.set(key,g);});
+    return Array.from(m.values()).sort((a,b)=>+new Date(b.newest)-+new Date(a.newest));
+  },[missingCost,costSearch,costMonth]);
+  const [groupsShown,setGroupsShown]=useState(30);
+  const [savingGroup,setSavingGroup]=useState<string|null>(null);
+  const saveGroupCost=async(g:any)=>{
+    const v=Math.round(parseFloat((costDraft[g.key]||"").replace(/,/g,""))*100);
+    if(!v||v<=0){toast.error("Enter a valid cost in pesos");return;}
+    setSavingGroup(g.key);
+    try{
+      // one update per order, carrying every line of this model in that order
+      const byOid=new Map<string,any[]>();
+      g.lines.forEach((l:any)=>{const a=byOid.get(l.oid)||[];a.push(l);byOid.set(l.oid,a);});
+      for(const [oid,ls] of byOid){
+        const o=sbOrders.find(x=>x.id===oid);if(!o)continue;
+        const items=[...(o.items||[])];
+        ls.forEach((l:any)=>{items[l.idx]={...items[l.idx],cost:v,cost_source:"manual"};});
+        await sb.update("sb_orders",`id=eq.${oid}`,{items,updated_at:new Date().toISOString()});
+      }
+      toast.success(`Cost saved — ${g.name} × ${g.lines.length}`);
+      setCostDraft(d=>{const n={...d};delete n[g.key];return n;});
+      loadOrders();
+    }catch(e:any){toast.error("Save failed: "+(e.message||e));}
+    finally{setSavingGroup(null);}
+  };
+  const focusNextCost=(key:string)=>{
+    const inputs=Array.from(document.querySelectorAll<HTMLInputElement>("input[data-costkey]"));
+    const i=inputs.findIndex(el=>el.dataset.costkey===key);
+    const nxt=inputs[i+1]||inputs[0];
+    if(nxt&&nxt.dataset.costkey!==key)setTimeout(()=>nxt.focus(),50);
+  };
   const saveLineCost=async(l:any)=>{
     const pesos=costDraft[`${l.oid}:${l.idx}`];
     const v=Math.round(parseFloat(pesos||"")*100);
@@ -4737,7 +4787,19 @@ export default function AdminDashboard() {
 
           {/* ── SALES & REPORTS ── */}
           {section==="reports"&&(
-            <div className="space-y-6">
+            <div className="space-y-5">
+              {/* sub-tabs */}
+              <div className="flex gap-1.5 bg-gray-100 p-1.5 rounded-2xl w-fit">
+                {([["overview","📊 Overview"],["costs","✏️ Fill Costs"]] as const).map(([id,label])=>(
+                  <button key={id} onClick={()=>setRepTab(id)}
+                    className={`px-5 py-2 rounded-xl text-[13px] font-extrabold transition-colors ${repTab===id?"bg-white text-[#0d2430] shadow-sm":"text-gray-500 hover:text-[#0d2430]"}`}>
+                    {label}
+                    {id==="costs"&&missingCost.length>0&&<span className="ml-1.5 bg-amber-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full">{missingCost.length}</span>}
+                  </button>
+                ))}
+              </div>
+
+              {repTab==="overview"&&(<>
               {/* P&L cards */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="bg-white border border-gray-100 rounded-xl p-5">
@@ -4765,10 +4827,10 @@ export default function AdminDashboard() {
               {missingCost.length>0&&(
                 <div className="bg-amber-50 border border-amber-200 rounded-xl px-5 py-3.5 flex items-center justify-between flex-wrap gap-2">
                   <p className="text-xs font-semibold text-amber-800">
-                    ⚠️ {missingCost.length} order lines have no unit cost — profit is understated. Fill them below and the report updates instantly.
+                    ⚠️ {missingCost.length} order lines have no unit cost — profit is understated.
                   </p>
-                  <button onClick={()=>{document.getElementById("missing-cost-list")?.scrollIntoView({behavior:"smooth"});}}
-                    className="bg-amber-500 text-white text-xs font-bold px-4 py-1.5 rounded-lg hover:bg-amber-600">Fill costs ↓</button>
+                  <button onClick={()=>setRepTab("costs")}
+                    className="bg-amber-500 text-white text-xs font-bold px-4 py-1.5 rounded-lg hover:bg-amber-600">Fill costs →</button>
                 </div>
               )}
 
@@ -4786,7 +4848,8 @@ export default function AdminDashboard() {
                       const profit=m.costedRev-m.cogs;
                       const cov=pct(m.costed,m.lines);
                       return (
-                        <tr key={m.month}>
+                        <tr key={m.month} className="cursor-pointer hover:bg-gray-50" title="Open Fill Costs for this month"
+                          onClick={()=>{setCostMonth(m.month);setRepTab("costs");}}>
                           <td className="py-2.5 font-bold text-[#0d2430] text-xs">{m.month?new Date(m.month+"-01").toLocaleDateString("en-PH",{month:"short",year:"numeric"}):"—"}</td>
                           <td className="text-right text-xs text-gray-500">{m.orders.size}</td>
                           <td className="text-right font-bold text-[#0d2430] text-xs">{fmt(m.rev)}</td>
@@ -4798,7 +4861,7 @@ export default function AdminDashboard() {
                       );})}
                   </tbody>
                 </table>
-                <p className="text-[10px] text-gray-400 mt-3">Revenue = item lines only (shipping excluded). Profit uses the cost snapshot saved on each line at sale time — "Costed %" shows how complete each month's profit figure is.</p>
+                <p className="text-[10px] text-gray-400 mt-3">Revenue = item lines only (shipping excluded). Click a month to fill its missing costs.</p>
               </div>
 
               {/* Channel split */}
@@ -4823,41 +4886,77 @@ export default function AdminDashboard() {
                   </tbody>
                 </table>
               </div>
+              </>)}
 
-              {/* Missing-cost worklist */}
-              <div id="missing-cost-list" className="bg-white border border-gray-100 rounded-xl p-6">
-                <div className="flex justify-between items-center mb-1">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#0d2430]">✏️ Lines Missing Unit Cost ({missingCost.length})</h3>
+              {repTab==="costs"&&(<>
+              {/* progress strip */}
+              <div className="bg-[#0d2430] text-white rounded-2xl px-5 py-3.5 flex items-center gap-5 flex-wrap">
+                <div><p className="text-[9px] font-bold uppercase tracking-[.12em] text-white/60">Costed</p>
+                  <p className="text-base font-black">{repTotals.costed.toLocaleString()} / {repTotals.lines.toLocaleString()}</p></div>
+                <div className="flex-1 min-w-[140px] h-2 bg-white/15 rounded-full overflow-hidden">
+                  <div className="h-full bg-[#C9A84C] rounded-full transition-all" style={{width:pct(repTotals.costed,repTotals.lines)+"%"}}/>
                 </div>
-                <p className="text-[10px] text-gray-400 mb-4">Pre-orders and old codes have no inventory match — type the acquisition cost once (₱) and it's saved to the order permanently. Newest first.</p>
-                <div className="divide-y divide-gray-50">
-                  {missingCost.slice(0,missingShown).map(l=>{
-                    const k=`${l.oid}:${l.idx}`;
-                    const isPO=!l.code||l.code.toUpperCase()==="PO";
+                <div><p className="text-[9px] font-bold uppercase tracking-[.12em] text-white/60">Progress</p>
+                  <p className="text-base font-black">{pct(repTotals.costed,repTotals.lines)}%</p></div>
+              </div>
+
+              {/* controls */}
+              <div className="flex gap-2 flex-wrap items-center">
+                <input value={costSearch} onChange={e=>setCostSearch(e.target.value)}
+                  placeholder="🔍 Search name, code, or SB- order no…"
+                  className="flex-1 min-w-[200px] bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-[13px] outline-none focus:border-[#C9A84C]"/>
+                <button onClick={()=>setCostMonth("")}
+                  className={`px-3.5 py-2 rounded-full text-xs font-bold border ${!costMonth?"bg-[#0d2430] text-white border-[#0d2430]":"bg-white text-gray-500 border-gray-200"}`}>All months</button>
+                {costMonths.slice(0,6).map(m=>(
+                  <button key={m} onClick={()=>setCostMonth(costMonth===m?"":m)}
+                    className={`px-3.5 py-2 rounded-full text-xs font-bold border ${costMonth===m?"bg-[#0d2430] text-white border-[#0d2430]":"bg-white text-gray-500 border-gray-200"}`}>
+                    {new Date(m+"-01").toLocaleDateString("en-PH",{month:"short",year:"2-digit"})}</button>
+                ))}
+              </div>
+
+              {/* aligned one-line grid */}
+              <div className="bg-white border border-gray-100 rounded-2xl overflow-x-auto">
+                <div className="min-w-[940px]">
+                  <div className="grid grid-cols-[92px_1fr_96px_140px_44px_110px_104px_108px] items-center gap-x-3 px-4 h-9 bg-gray-50/80 text-[9px] font-black uppercase tracking-[.12em] text-gray-400">
+                    <span>Code</span><span>Item</span><span>Size</span><span>Order #</span>
+                    <span className="text-center">Pcs</span><span className="text-right">Sold</span>
+                    <span className="text-right">Cost ₱</span><span className="text-center">Action</span>
+                  </div>
+                  {costGroups.slice(0,groupsShown).map(g=>{
+                    const codes=Array.from(g.codes as Set<string>);
+                    const isPO=codes.length===0||codes.every(c=>c==="PO");
+                    const codeLabel=isPO?"PRE-ORDER":codes[0]+(codes.length>1?` +${codes.length-1}`:"");
+                    const n=g.lines.length;
+                    const samePrice=(g.prices as number[]).every((p:number)=>p===g.prices[0]);
                     return (
-                      <div key={k} className="py-2.5 flex items-center gap-3 flex-wrap">
-                        <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded flex-shrink-0 ${isPO?"bg-amber-100 text-amber-700":"bg-gray-100 text-gray-500"}`}>{isPO?"PRE-ORDER":l.code}</span>
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-semibold text-[#0d2430] truncate">{l.name||"(no name)"} {l.size&&<span className="text-gray-400">· {l.size}</span>}</div>
-                          <div className="text-[10px] text-gray-400">{l.order} · sold {fmt(l.price)}</div>
-                        </div>
-                        <div className="flex items-center gap-1.5 flex-shrink-0">
-                          <span className="text-xs text-gray-400">cost ₱</span>
-                          <input className="w-24 border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-[#C9A84C]"
-                            placeholder="0" inputMode="decimal" value={costDraft[k]||""}
-                            onChange={e=>setCostDraft(d=>({...d,[k]:e.target.value}))}
-                            onKeyDown={e=>{if(e.key==="Enter")saveLineCost(l);}}/>
-                          <button onClick={()=>saveLineCost(l)} disabled={!costDraft[k]}
-                            className="bg-[#0d2430] text-white text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-[#122d3a] disabled:opacity-30">Save</button>
-                        </div>
+                      <div key={g.key} className="grid grid-cols-[92px_1fr_96px_140px_44px_110px_104px_108px] items-center gap-x-3 px-4 h-[46px] border-t border-gray-50 text-xs">
+                        <span className={`text-[10px] font-black rounded-md px-1 py-0.5 text-center truncate ${isPO?"bg-amber-100 text-amber-700":"bg-gray-100 text-gray-500"}`}>{codeLabel}</span>
+                        <span className="font-extrabold text-[13px] text-[#0d2430] truncate">{g.name}</span>
+                        <span className="text-gray-500 font-bold truncate">{g.sizes.slice(0,2).join(", ")}{g.sizes.length>2?` +${g.sizes.length-2}`:""}</span>
+                        <span className="text-gray-500 font-semibold text-[11px] truncate">{g.orders[0]}{g.orders.length>1&&<span className="text-gray-300"> +{g.orders.length-1}</span>}</span>
+                        <span className="text-center font-black">{n}</span>
+                        <span className="text-right font-bold text-gray-600">{samePrice?fmt(g.prices[0]):fmt(Math.min(...g.prices))+"+"}{n>1&&samePrice&&<span className="block text-[9px] text-gray-300 font-medium leading-none">each</span>}</span>
+                        <span className="flex justify-end">
+                          <input data-costkey={g.key} value={costDraft[g.key]||""} inputMode="decimal" placeholder="0"
+                            onChange={e=>setCostDraft(d=>({...d,[g.key]:e.target.value}))}
+                            onKeyDown={e=>{if(e.key==="Enter"&&costDraft[g.key]){saveGroupCost(g);focusNextCost(g.key);}}}
+                            className="w-[76px] border-[1.5px] border-gray-200 rounded-lg px-2 py-1.5 text-[13px] font-bold text-right outline-none focus:border-[#C9A84C]"/>
+                        </span>
+                        <button onClick={()=>{saveGroupCost(g);focusNextCost(g.key);}} disabled={!costDraft[g.key]||savingGroup===g.key}
+                          className={`h-[31px] rounded-lg text-[11px] font-black text-white disabled:opacity-30 ${n>1?"bg-[#C9A84C] hover:bg-[#b8973f]":"bg-[#0d2430] hover:bg-[#122d3a]"}`}>
+                          {savingGroup===g.key?"Saving…":n>1?`Save all ${n}`:"Save"}</button>
                       </div>
                     );})}
-                  {missingCost.length===0&&<div className="py-6 text-center text-sm text-gray-400">Every line has a cost — report is 100% accurate 🎉</div>}
+                  {costGroups.length===0&&<div className="py-10 text-center text-sm text-gray-400">{missingCost.length===0?"Every line has a cost — report is 100% accurate 🎉":"No matches — clear the search or month filter."}</div>}
                 </div>
-                {missingCost.length>missingShown&&(
-                  <AutoLoader onMore={()=>setMissingShown(n=>n+30)} remaining={missingCost.length-missingShown}/>
+                {costGroups.length>groupsShown&&(
+                  <div className="p-3 border-t border-gray-50">
+                    <AutoLoader onMore={()=>setGroupsShown(x=>x+40)} remaining={costGroups.length-groupsShown}/>
+                  </div>
                 )}
               </div>
+              <p className="text-[10px] text-gray-400">Enter = save, at lilipat ang cursor sa susunod. One line per model — pag maraming pares, isang cost at "Save all". Pre-orders at lumang codes: i-type ang acquisition cost once, permanenteng naka-save sa order.</p>
+              </>)}
             </div>
           )}
 
