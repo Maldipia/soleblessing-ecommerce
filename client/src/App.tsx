@@ -58,6 +58,14 @@ function Router() {
     if (location.startsWith("/order/")) track("track_order_view");
   }, [location, isAdmin]);
 
+  // Scroll to the top on every page change. wouter keeps the previous scroll
+  // offset, so opening a product from the grid (or a shared link) was landing
+  // mid-page instead of at the shoe. Skip admin, and respect in-page anchors.
+  useEffect(() => {
+    if (isAdmin) return;
+    if (typeof window !== "undefined" && !window.location.hash) window.scrollTo(0, 0);
+  }, [location, isAdmin]);
+
   return (
     <>
       {!isBare && <FlashBar />}
