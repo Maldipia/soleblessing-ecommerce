@@ -74,6 +74,7 @@ const ALLOWED = new Set([
   'sb_promo_uses','sb_loyalty','sb_loyalty_transactions','sb_wishlist_log','sb_inventory',
   'sync_log','sb_deleted_orders','sb_customers','sb_order_log','sb_order_requests',
   'sb_product_images',
+  'sb_activity_log',   // owner-only reads (cost history lives here — never public)
 ]);
 
 export default async function handler(req, res) {

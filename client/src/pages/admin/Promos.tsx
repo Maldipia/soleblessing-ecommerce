@@ -206,6 +206,109 @@ function PromoModal({ promo, onClose, onSave }: { promo?: Promo; onClose: () => 
   );
 }
 
+
+// ─── On Sale Now: every pair currently discounted (sale < SRP) ──────────────
+// One line per pair. ✕ pulls it out of the sale: restores the price it had
+// before the 12/12 cuts (from the activity log) or SRP when no record exists.
+function OnSaleNow() {
+  const [rows, setRows] = useState<any[]>([]);
+  const [wasMap, setWasMap] = useState<Record<string, number>>({});
+  const [loading, setLoading] = useState(true);
+  const [q, setQ] = useState("");
+  const [deep, setDeep] = useState(false);
+  const [shown, setShown] = useState(60);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const inv = await sb.select("sb_inventory",
+        "select=item_code,name,sku,size,srp,selling_price,unit_cost,stock,status&status=eq.Available&stock=gt.0&order=item_code.asc&limit=5000");
+      const sale = (inv || []).filter((r: any) => (r.selling_price || 0) > 0 && (r.srp || 0) > r.selling_price);
+      setRows(sale);
+      // "Was" = price before the first 12/12-era change (earliest old_value since Dec 8)
+      try {
+        const log = await sb.select("sb_activity_log",
+          "select=item_code,old_value,at&table_name=eq.sb_inventory&field=eq.selling_price&at=gte.2026-12-08T16:00:00Z&order=at.asc&limit=5000");
+        const m: Record<string, number> = {};
+        (log || []).forEach((l: any) => { if (!(l.item_code in m)) { const v = parseInt(l.old_value, 10); if (v > 0) m[l.item_code] = v; } });
+        setWasMap(m);
+      } catch { /* list still works without history */ }
+    } catch (e) { console.error(e); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, []);
+
+  const pct = (r: any) => Math.round(100 * (r.srp - r.selling_price) / r.srp);
+  const filtered = rows.filter(r => {
+    if (deep && pct(r) < 50) return false;
+    const s = q.trim().toLowerCase();
+    return !s || `${r.name} ${r.item_code} ${r.sku}`.toLowerCase().includes(s);
+  });
+  const retail = filtered.reduce((s, r) => s + r.selling_price, 0);
+  const deepest = filtered.reduce((m, r) => Math.max(m, pct(r)), 0);
+
+  const removeFromSale = async (r: any) => {
+    const was = wasMap[r.item_code];
+    const target = was && was > r.selling_price ? was : r.srp;
+    if (!confirm(`Remove from sale?\n\n${r.name} · ${r.size} · ${r.item_code}\nNow ${fmt(r.selling_price)} → restore to ${fmt(target)}${was && was > r.selling_price ? " (price before 12/12)" : " (SRP — no earlier price on record)"}`)) return;
+    setBusy(r.item_code);
+    try {
+      await sb.update("sb_inventory", `item_code=eq.${encodeURIComponent(r.item_code)}`, { selling_price: target });
+      toast.success(`${r.item_code} pulled out of sale — ${fmt(target)}`);
+      load();
+    } catch (e: any) { toast.error("Failed: " + (e.message || e)); }
+    finally { setBusy(null); }
+  };
+
+  return (
+    <div className="mt-10">
+      <h2 className="text-sm font-black uppercase tracking-wider text-[#0d2430] mb-3">🏷️ On Sale Now <span className="text-gray-400 font-bold normal-case">— every pair below SRP (this IS the 12/12 list)</span></h2>
+      <div className="bg-[#0d2430] text-white rounded-2xl px-5 py-3.5 flex items-center gap-7 flex-wrap mb-3">
+        <div><p className="text-[9px] font-bold uppercase tracking-[.12em] text-white/60">Pairs on sale</p><p className="text-base font-black">{filtered.length.toLocaleString()}</p></div>
+        <div><p className="text-[9px] font-bold uppercase tracking-[.12em] text-white/60">Retail if all sold</p><p className="text-base font-black">{fmt(retail)}</p></div>
+        <div><p className="text-[9px] font-bold uppercase tracking-[.12em] text-white/60">Deepest cut</p><p className="text-base font-black text-[#C9A84C]">-{deepest}%</p></div>
+      </div>
+      <div className="flex gap-2 flex-wrap items-center mb-3">
+        <input value={q} onChange={e => { setQ(e.target.value); setShown(60); }} placeholder="🔍 Search name, code, SKU…"
+          className="flex-1 min-w-[190px] bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-[13px] outline-none focus:border-[#C9A84C]" />
+        <button onClick={() => setDeep(false)} className={`px-3.5 py-2 rounded-full text-xs font-bold border ${!deep ? "bg-[#0d2430] text-white border-[#0d2430]" : "bg-white text-gray-500 border-gray-200"}`}>All</button>
+        <button onClick={() => setDeep(true)} className={`px-3.5 py-2 rounded-full text-xs font-bold border ${deep ? "bg-[#0d2430] text-white border-[#0d2430]" : "bg-white text-gray-500 border-gray-200"}`}>-50% and deeper</button>
+      </div>
+      <div className="bg-white border border-gray-100 rounded-2xl overflow-x-auto">
+        <div className="min-w-[900px]">
+          <div className="grid grid-cols-[86px_1fr_70px_90px_90px_64px_100px_44px] items-center gap-x-3 px-4 h-9 bg-gray-50/80 text-[9px] font-black uppercase tracking-[.12em] text-gray-400">
+            <span>Code</span><span>Item</span><span>Size</span><span className="text-right">SRP</span>
+            <span className="text-right">Sale ₱</span><span className="text-right">-%</span>
+            <span className="text-right">Was</span><span className="text-center">✕</span>
+          </div>
+          {loading && <div className="py-10 text-center text-sm text-gray-400">Loading…</div>}
+          {!loading && filtered.slice(0, shown).map(r => (
+            <div key={r.item_code} className="grid grid-cols-[86px_1fr_70px_90px_90px_64px_100px_44px] items-center gap-x-3 px-4 h-[42px] border-t border-gray-50 text-xs">
+              <span className="text-[10px] font-black bg-gray-100 text-gray-500 rounded-md px-1 py-0.5 text-center truncate">{r.item_code}</span>
+              <span className="font-extrabold truncate">{r.name}</span>
+              <span className="text-gray-500 font-bold truncate">{r.size}</span>
+              <span className="text-right font-bold text-gray-400 line-through">{fmt(r.srp)}</span>
+              <span className="text-right font-black text-red-600">{fmt(r.selling_price)}</span>
+              <span className="text-right font-black text-green-600">-{pct(r)}%</span>
+              <span className="text-right font-bold text-gray-400 text-[11px]">{wasMap[r.item_code] && wasMap[r.item_code] > r.selling_price ? fmt(wasMap[r.item_code]) : "—"}</span>
+              <button title="Remove from sale" disabled={busy === r.item_code} onClick={() => removeFromSale(r)}
+                className="h-[30px] w-[34px] rounded-lg border-[1.5px] border-red-200 text-red-500 text-[13px] font-black hover:bg-red-50 disabled:opacity-40">✕</button>
+            </div>
+          ))}
+          {!loading && filtered.length === 0 && <div className="py-10 text-center text-sm text-gray-400">No pairs on sale match.</div>}
+        </div>
+        {filtered.length > shown && (
+          <div className="p-3 border-t border-gray-50 text-center">
+            <button onClick={() => setShown(x => x + 120)} className="text-xs font-black text-[#C9A84C] hover:underline">Show more ({filtered.length - shown} left)</button>
+          </div>
+        )}
+      </div>
+      <p className="text-[10px] text-gray-400 mt-2">✕ restores the "Was" price (before the 12/12 cuts) or SRP when none is on record. Changes are logged and reach the website in ~1 minute.</p>
+    </div>
+  );
+}
+
 export default function AdminPromos() {
   const [promos, setPromos] = useState<Promo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -391,6 +494,8 @@ export default function AdminPromos() {
           })}
         </div>
       )}
+
+      <OnSaleNow />
     </div>
   );
 }
