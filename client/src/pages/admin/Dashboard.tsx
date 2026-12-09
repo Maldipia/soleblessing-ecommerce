@@ -2218,6 +2218,19 @@ export default function AdminDashboard() {
       setProofInfo(p=>({...p,[o.id]:(Array.isArray(rows)&&rows[0])||null}));
     }catch{setProofInfo(p=>({...p,[o.id]:null}));}
   };
+  // Duplicate-payment detection (same reference / screenshot / customer+amount).
+  const [dupInfo,setDupInfo]=useState<Record<string,any[]>>({});
+  const [dupResolve,setDupResolve]=useState<"same"|"separate"|null>(null);
+  const [dupBusy,setDupBusy]=useState(false);
+  const linkSamePayment=async(o:any,original:string)=>{
+    setDupBusy(true);
+    try{
+      await sb.linkSamePayment(o.order_number,original);
+      toast.success(`Linked to ${original} — original cancelled & restocked, this order marked paid`);
+      setDupInfo(p=>{const n={...p};delete n[o.id];return n;}); setDupResolve(null); loadOrders();
+    }catch(e:any){toast.error(e.message||"Link failed");}
+    setDupBusy(false);
+  };
   // Secure customer invoice links (7-day access; admin copy is permanent)
   const [invLink,setInvLink]=useState<any>(null);
   const [linkBusy,setLinkBusy]=useState(false);
@@ -2453,7 +2466,15 @@ export default function AdminDashboard() {
   };
   // Tab + form reset ONLY on order switch — a background orders refresh must
   // never yank the admin out of the tab they're working in.
-  useEffect(()=>{ setPanelTab("info"); setPayForm(null); },[selOrderId]);
+  useEffect(()=>{ setPanelTab("info"); setPayForm(null); setDupResolve(null);
+    if(selOrderId){
+      const o=(sbOrders||[]).find((x:any)=>String(x.id)===selOrderId);
+      if(o&&dupInfo[o.id]===undefined&&(o.payment_proof_url||o.payment_status==="submitted")){
+        sb.dupCheck(o.order_number).then((r:any)=>setDupInfo(p=>({...p,[o.id]:r?.candidates||[]}))).catch(()=>{});
+      }
+    }
+  // eslint-disable-next-line
+  },[selOrderId]);
   useEffect(()=>{
     setInvLink(null); setPayEntries([]);
     if(!selOrderId) return;
@@ -4018,6 +4039,30 @@ export default function AdminDashboard() {
                               {sel.payment_reference&&<span className="font-mono font-bold text-[#0d2430]">ref {sel.payment_reference}</span>}
                               <span className="font-black text-[#0d2430] tabular-nums ml-auto">{fmt(sel.total)}</span>
                             </div>
+                            {(dupInfo[sel.id]?.length||0)>0&&(()=>{ const dups=dupInfo[sel.id]; const top=dups.find((d:any)=>d.severity>=2)||dups[0]; const hard=top.severity>=2;
+                              return (
+                              <div className={`rounded-lg p-2.5 border ${hard?"bg-red-50 border-red-300":"bg-amber-50 border-amber-300"}`}>
+                                <div className="flex items-start gap-2">
+                                  <span className={`text-[15px] leading-none mt-0.5 ${hard?"text-red-600":"text-amber-600"}`}>⚠</span>
+                                  <div className="flex-1">
+                                    <p className={`text-[11.5px] font-black leading-snug ${hard?"text-red-700":"text-amber-700"}`}>{hard?"Duplicate payment detected":"Possible duplicate payment"}</p>
+                                    <p className={`text-[11px] leading-snug mt-0.5 ${hard?"text-red-700/90":"text-amber-700/90"}`}>
+                                      {top.reason==="screenshot"?"The same screenshot":top.reason==="reference"?"The same reference":"The same amount from this customer"} was already {top.payment_status==="verified"?"verified":"submitted"} on another order{dups.length>1?` (+${dups.length-1} more)`:""}. {hard?"This is not a new payment.":"Please check the proof before approving."}
+                                    </p>
+                                    <div className="mt-1.5 flex flex-col gap-1">
+                                      {dups.slice(0,3).map((d:any)=>(
+                                        <div key={d.order_number} className="inline-flex items-center gap-1.5 text-[10.5px]">
+                                          <span className="font-mono font-bold text-[#0d2430]">{d.order_number}</span>
+                                          <span className="text-gray-400">·</span><span className="text-gray-600">{fmt(d.total)}</span>
+                                          <span className="text-gray-400">·</span>
+                                          <span className={d.payment_status==="verified"?"text-emerald-700 font-bold":"text-gray-600 font-semibold"}>{d.payment_status}</span>
+                                          <button onClick={()=>{const m=(sbOrders||[]).find((x:any)=>x.order_number===d.order_number); if(m)setSelOrderId(String(m.id));}} className="text-[10.5px] font-bold text-sky-700 underline ml-1">Open →</button>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>);})()}
                             <div className="flex items-center gap-1.5 flex-wrap">
                               {sel.payment_proof_url&&<button onClick={()=>openProof(sel)}
                                 className="text-[10.5px] font-bold bg-[#0d2430] text-white px-2.5 py-1 rounded-lg hover:bg-[#122d3a]">🔍 View / download proof</button>}
@@ -4031,14 +4076,33 @@ export default function AdminDashboard() {
                                     </span>
                                   : <span className="text-[10.5px] text-gray-400">no submission record</span>}
                             </div>
-                            {sel.payment_status==="submitted"&&(
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <button onClick={()=>setPaymentStatus(sel,"verified")}
-                                  className="text-[11px] font-black bg-emerald-600 text-white px-3 py-1.5 rounded-lg hover:bg-emerald-700">✓ Confirm Payment</button>
-                                <button onClick={()=>{setReupFor(reupFor===String(sel.id)?null:String(sel.id));setReupReason("");}}
-                                  className="text-[11px] font-bold text-orange-700 border border-orange-300 px-3 py-1.5 rounded-lg hover:bg-orange-50">↻ Request new proof</button>
-                              </div>
-                            )}
+                            {sel.payment_status==="submitted"&&(()=>{ const dups=dupInfo[sel.id]||[]; const hasDup=dups.length>0; const locked=hasDup&&dupResolve!=="separate"; const original=(dups.find((d:any)=>d.payment_status==="verified")||dups[0])?.order_number;
+                              return (
+                              <div className="space-y-1.5">
+                                {hasDup&&(
+                                  <div className="space-y-1">
+                                    <p className="text-[10.5px] font-black text-[#0d2430]">How do you want to handle it?</p>
+                                    <label className="flex items-start gap-2 text-[11px] bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 cursor-pointer">
+                                      <input type="radio" name={`res-${sel.id}`} checked={dupResolve==="same"} onChange={()=>setDupResolve("same")} className="mt-0.5 accent-[#0d2430]"/>
+                                      <span><b>Same payment as {original}</b> — color swap / re-order. Link to the paid order: it's cancelled & restocked, this one marked paid. <span className="text-gray-400">(recommended)</span></span>
+                                    </label>
+                                    <label className="flex items-start gap-2 text-[11px] bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 cursor-pointer">
+                                      <input type="radio" name={`res-${sel.id}`} checked={dupResolve==="separate"} onChange={()=>setDupResolve("separate")} className="mt-0.5 accent-[#0d2430]"/>
+                                      <span><b>Separate real payment</b> — I checked the proof, this is a different transaction.</span>
+                                    </label>
+                                  </div>
+                                )}
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  {hasDup&&dupResolve==="same"&&original
+                                    ? <button onClick={()=>linkSamePayment(sel,original)} disabled={dupBusy}
+                                        className="text-[11px] font-black bg-[#0d2430] text-white px-3 py-1.5 rounded-lg hover:bg-[#122d3a] disabled:opacity-50">↩ Link as same payment</button>
+                                    : <button onClick={()=>setPaymentStatus(sel,"verified")} disabled={locked}
+                                        className="text-[11px] font-black bg-emerald-600 text-white px-3 py-1.5 rounded-lg hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                                        title={locked?"Choose how to handle the duplicate first":""}>✓ Confirm Payment</button>}
+                                  <button onClick={()=>{setReupFor(reupFor===String(sel.id)?null:String(sel.id));setReupReason("");}}
+                                    className="text-[11px] font-bold text-orange-700 border border-orange-300 px-3 py-1.5 rounded-lg hover:bg-orange-50">↻ Request new proof</button>
+                                </div>
+                              </div>);})()}
                             {reupFor===String(sel.id)&&(
                               <div className="flex items-center gap-1.5">
                                 <input value={reupReason} onChange={e=>setReupReason(e.target.value)} placeholder="Reason (required — customer will see this)"

@@ -1,6 +1,7 @@
 // Privileged admin endpoint — uses the Supabase SERVICE ROLE key (bypasses RLS),
 // gated by ADMIN_PASSWORD / staff PIN at login, then by a signed 7-day session
 // token (P1: the browser no longer stores the password).
+import crypto from 'crypto';
 import { verifyCredential, makeToken, cors, logOrderEvent } from '../server/auth.js';
 import { handleFulfill } from '../server/fulfill.js';
 
@@ -176,6 +177,67 @@ export default async function handler(req, res) {
     } catch (e) {
       return res.status(500).json({ error: 'demand failed' });
     }
+  }
+
+  // Duplicate-payment check — any signed-in admin (verifying payment is core work).
+  // Lazily fingerprints the proof (sha256) so even blank-reference re-uploads are
+  // caught, then returns other orders that look like the same payment.
+  if (op === 'dup_check') {
+    const H = H_SVC();
+    const key = String(body.order_number || body.order_id || '').trim();
+    if (!key) return res.status(400).json({ error: 'order required' });
+    const sel = body.order_id
+      ? `id=eq.${encodeURIComponent(key)}`
+      : `order_number=eq.${encodeURIComponent(key)}`;
+    try {
+      const o = (await (await fetch(`${SUPABASE_URL}/rest/v1/sb_orders?${sel}&select=id,payment_proof_url,payment_proof_hash&limit=1`, { headers: H })).json())?.[0];
+      if (!o) return res.status(404).json({ error: 'order not found' });
+      // lazy fingerprint
+      if (o.payment_proof_url && !o.payment_proof_hash) {
+        try {
+          const img = await fetch(`${SUPABASE_URL}/storage/v1/object/${String(o.payment_proof_url).trim()}`, { headers: H });
+          if (img.ok) {
+            const hash = crypto.createHash('sha256').update(Buffer.from(await img.arrayBuffer())).digest('hex');
+            await fetch(`${SUPABASE_URL}/rest/v1/sb_orders?id=eq.${o.id}`, { method: 'PATCH', headers: { ...H, Prefer: 'return=minimal' }, body: JSON.stringify({ payment_proof_hash: hash }) });
+            o.payment_proof_hash = hash;
+          }
+        } catch { /* hashing is best-effort */ }
+      }
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/sb_payment_duplicates`, { method: 'POST', headers: H, body: JSON.stringify({ p_id: o.id }) });
+      const candidates = await r.json().catch(() => []);
+      return res.status(200).json({ candidates: Array.isArray(candidates) ? candidates : [] });
+    } catch { return res.status(500).json({ error: 'dup_check failed' }); }
+  }
+
+  // Link a duplicate order to the already-paid one (color-swap resolution).
+  // Owner/manager only: it cancels the original (the existing trigger restocks its
+  // item) and verifies the kept order, so one real payment = one sale.
+  if (op === 'link_same_payment') {
+    if (staff && staff.role !== 'manager') return res.status(403).json({ error: 'not allowed' });
+    const H = H_SVC();
+    const keep = String(body.order_number || '').trim();        // the order to fulfill (new color)
+    const original = String(body.original || '').trim();        // the already-paid order to supersede
+    if (!keep || !original || keep === original) return res.status(400).json({ error: 'two distinct orders required' });
+    try {
+      const stamp = new Date().toISOString();
+      // kept order → verified, linked
+      await fetch(`${SUPABASE_URL}/rest/v1/sb_orders?order_number=eq.${encodeURIComponent(keep)}`, {
+        method: 'PATCH', headers: { ...H, Prefer: 'return=minimal' },
+        body: JSON.stringify({ payment_status: 'verified', same_payment_as: original, updated_at: stamp,
+          payment_notes: `Paid via ${original} (same payment — duplicate/color-swap), linked by ${actor}` }),
+      });
+      // original order → superseded + cancelled (trigger restocks its item)
+      await fetch(`${SUPABASE_URL}/rest/v1/sb_orders?order_number=eq.${encodeURIComponent(original)}`, {
+        method: 'PATCH', headers: { ...H, Prefer: 'return=minimal' },
+        body: JSON.stringify({ payment_status: 'superseded', status: 'cancelled', same_payment_as: keep, updated_at: stamp,
+          payment_notes: `Superseded by ${keep} — same payment re-used; cancelled & restocked by ${actor}` }),
+      });
+      try { await logOrderEvent([
+        { order_number: keep, actor, action: 'payment_linked', new_value: { same_payment_as: original } },
+        { order_number: original, actor, action: 'order_superseded', new_value: { superseded_by: keep } },
+      ]); } catch {}
+      return res.status(200).json({ ok: true });
+    } catch { return res.status(500).json({ error: 'link failed' }); }
   }
 
   // Payment-proof viewing — owner/manager only. Proofs live in PRIVATE storage;

@@ -75,6 +75,23 @@ export const sbAdmin = {
     if (!res.ok) throw new Error(await res.text());
     return res.json();
   },
+  // Duplicate-payment detection + color-swap resolution.
+  async dupCheck(order_number: string) {
+    const res = await fetch('/api/admin', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...adminCred(), op: 'dup_check', order_number }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  },
+  async linkSamePayment(order_number: string, original: string) {
+    const res = await fetch('/api/admin', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...adminCred(), op: 'link_same_payment', order_number, original }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  },
   select: (table: string, query = '') => call('select', table, query),
   insert: (table: string, data: object) => call('insert', table, '', data),
   upsert: (table: string, query: string, data: object) => call('upsert', table, query, data),
