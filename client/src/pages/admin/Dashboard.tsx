@@ -1963,7 +1963,9 @@ export default function AdminDashboard() {
     const q=orderSearch.trim().toLowerCase();
     return sbOrders.filter(o=>{
       if(orderFilter!=="all"&&o.status!==orderFilter) return false;
-      if(channelFilter!=="all"&&(o.source||"website")!==channelFilter) return false;
+      // While searching, look across ALL channels — a search must never
+      // "lose" an order just because the Website/FB toggle hides its channel.
+      if(!q&&channelFilter!=="all"&&(o.source||"website")!==channelFilter) return false;
       if(mopFilter!=="all"&&mopOf(o)!==mopFilter) return false;
       if(!q) return true;
       const hay=[o.order_number,o.customer_name,o.facebook_name,o.contact_number,o.customer_email,
