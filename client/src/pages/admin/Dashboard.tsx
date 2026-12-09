@@ -3646,6 +3646,8 @@ export default function AdminDashboard() {
             // NET sales (owner's rule): paid lines only, amount − unit cost on costed lines
             const netOf=(ls:any[])=>ls.reduce((s,l)=>s+((l.cost&&l.cost>0)?(l.price-l.cost)*(l.qty||1):0),0);
             const grossPaid=reportLines.reduce((s,l)=>s+l.price*(l.qty||1),0);
+            const costedCt=reportLines.filter(l=>l.cost&&l.cost>0).length;
+            const uncosted=reportLines.length-costedCt;
             const in7L=reportLines.filter(l=>now-new Date(l.created).getTime()<WK);
             const prev7L=reportLines.filter(l=>{const t=now-new Date(l.created).getTime();return t>=WK&&t<2*WK;});
             const dNet=delta7(netOf(in7L),netOf(prev7L));
@@ -3709,10 +3711,10 @@ export default function AdminDashboard() {
                   {deltaEl(dOrd)}
                 </div>
                 <div className="bg-white border border-gray-100 rounded-xl p-4">
-                  <div className="flex items-center gap-2 text-[11px] font-semibold text-gray-500 mb-1"><DollarSign className="h-3.5 w-3.5 text-[#C9A84C]"/> Net Sales</div>
-                  <div className="text-2xl font-black text-green-600">{fmt(netOf(reportLines))}</div>
+                  <div className="flex items-center gap-2 text-[11px] font-semibold text-gray-500 mb-1"><DollarSign className="h-3.5 w-3.5 text-[#C9A84C]"/> Net Sales <span className="text-[9px] font-black bg-amber-100 text-amber-700 rounded-full px-1.5 py-0.5">{costedCt}/{reportLines.length} costed</span></div>
+                  <div className="text-2xl font-black text-green-600">₱{Math.round(netOf(reportLines)/100).toLocaleString("en-PH")}</div>
                   {deltaEl(dNet)}
-                  <div className="text-[10px] text-gray-400 mt-0.5">gross {fmt(grossPaid)} paid · net = after unit costs</div>
+                  <div className="text-[10px] text-gray-400 mt-0.5">gross ₱{Math.round(grossPaid/100).toLocaleString("en-PH")} paid{uncosted>0?` · ${uncosted} lines missing cost — net rises as you fill them`:" · all lines costed"}</div>
                 </div>
                 <button onClick={()=>setOrderFilter("processing")} className="bg-white border border-gray-100 rounded-xl p-4 text-left hover:border-[#C9A84C] transition-colors">
                   <div className="flex items-center gap-2 text-[11px] font-semibold text-gray-500 mb-1"><Package className="h-3.5 w-3.5 text-amber-500"/> To Pack</div>
