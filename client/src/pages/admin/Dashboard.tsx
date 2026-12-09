@@ -2027,6 +2027,7 @@ export default function AdminDashboard() {
     return true;
   };
   const [intakeShown,setIntakeShown]=useState(100);
+  const [imgCodes,setImgCodes]=useState<Set<string>>(new Set());  // item_codes that have a real photo (product_image_cache)
   const loadIntake=async()=>{
     setIntakeLoading(true);
     try{
@@ -2038,6 +2039,16 @@ export default function AdminDashboard() {
         if(!Array.isArray(page)||page.length<1000)break;
       }
       setIntakeRows(all);
+      // which pairs have a real photo (for the "No image" filter) — from the cache, not the website-filtered list
+      try{
+        const codes=new Set<string>();
+        for(let off=0;off<30000;off+=1000){
+          const page=await sb.select("product_image_cache",`select=item_code&sync_status=eq.OK&is_box=not.is.true&limit=1000&offset=${off}`);
+          (page||[]).forEach((r:any)=>codes.add(String(r.item_code)));
+          if(!Array.isArray(page)||page.length<1000)break;
+        }
+        setImgCodes(codes);
+      }catch{/* filter still works, just shows all as no-image */}
     }
     catch(e:any){toast.error("Inventory load failed: "+(e.message||e));}
     finally{setIntakeLoading(false);}
@@ -2057,16 +2068,18 @@ export default function AdminDashboard() {
     if(intakeTab==="mine"&&r.added_by!==getRole())return false;
     if(intakeTab==="unpriced"&&(r.srp||r.selling_price))return false;
     if(intakeCond!=="All"&&(r.condition||"Good")!==intakeCond&&!(intakeCond==="Good"&&(r.condition||"")==="New"))return false;
-    if(!priceGap(r,intakePrice))return false;
+    if(intakePrice==="noimg"){ if(imgCodes.has(String(r.item_code))||imgByCode.has(String(r.item_code)))return false; }
+    else if(!priceGap(r,intakePrice))return false;
     if(!intakeSearch)return true;
     const q=intakeSearch.toLowerCase();
     // notes included so corrected/merged identifiers (old SKUs, duplicate links) stay findable
     return [r.item_code,r.name,r.brand,r.sku,r.size,r.size_eur,r.size_cm,r.barcode,r.notes].some(v=>String(v||"").toLowerCase().includes(q));
-  }),[intakeRows,intakeSearch,intakeCond,intakeAll,intakeTab,intakePrice]);
+  }),[intakeRows,intakeSearch,intakeCond,intakeAll,intakeTab,intakePrice,imgCodes,imgByCode]);
   const priceGapCounts=useMemo(()=>{const s=intakeRows.filter((r:any)=>r.tab==="SCAN");
     const n=(f:string)=>s.filter((r:any)=>priceGap(r,f)).length;
-    return {all:s.length,nosrp:n("nosrp"),nosale:n("nosale"),nocost:n("nocost"),missing:n("missing"),complete:n("complete")};
-  },[intakeRows]);
+    return {all:s.length,nosrp:n("nosrp"),nosale:n("nosale"),nocost:n("nocost"),missing:n("missing"),complete:n("complete"),
+      noimg:s.filter((r:any)=>!imgCodes.has(String(r.item_code))&&!imgByCode.has(String(r.item_code))).length};
+  },[intakeRows,imgCodes,imgByCode]);
   // Sort (mock: ⇅ arrows on headers), then page
   const sortedIntake=useMemo(()=>{
     const {k,d}=intakeSort;
@@ -4757,6 +4770,7 @@ export default function AdminDashboard() {
                     <option value="nosale">⚠ No Sale price ({priceGapCounts.nosale.toLocaleString()})</option>
                     <option value="nocost">⚠ No Cost ({priceGapCounts.nocost.toLocaleString()})</option>
                     <option value="missing">⚠ Missing any price ({priceGapCounts.missing.toLocaleString()})</option>
+                    <option value="noimg">📷 No image ({priceGapCounts.noimg.toLocaleString()})</option>
                     <option value="complete">✓ Complete ({priceGapCounts.complete.toLocaleString()})</option>
                   </select>
                   <span className="text-[11px] font-bold text-gray-400 self-center">📷 {scannedCount} scanned pair{scannedCount===1?"":"s"}</span>
