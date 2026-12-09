@@ -66,6 +66,15 @@ export const sbAdmin = {
     if (!res.ok) throw new Error(await res.text());
     return res.json();
   },
+  // Demand analytics (owner/manager). fn: 'overview' | 'feed' | 'lookup'.
+  async demand(fn: 'overview' | 'feed' | 'lookup', opts: { q?: string; limit?: number } = {}) {
+    const res = await fetch('/api/admin', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...adminCred(), op: 'demand', fn, ...opts }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  },
   select: (table: string, query = '') => call('select', table, query),
   insert: (table: string, data: object) => call('insert', table, '', data),
   upsert: (table: string, query: string, data: object) => call('upsert', table, query, data),

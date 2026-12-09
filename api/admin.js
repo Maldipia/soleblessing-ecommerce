@@ -151,6 +151,33 @@ export default async function handler(req, res) {
     }
   }
 
+  // Demand analytics — cart/checkout behaviour by exact pair+size. Owner/manager
+  // only; calls security-definer SQL functions, raw tables stay RLS-locked.
+  if (op === 'demand') {
+    if (staff && staff.role !== 'manager') return res.status(403).json({ error: 'not allowed' });
+    const H = { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' };
+    const fn = String(body.fn || 'overview');
+    let rpc, args;
+    if (fn === 'overview')      { rpc = 'sb_demand_overview'; args = {}; }
+    else if (fn === 'feed')     { rpc = 'sb_demand_feed';     args = { p_limit: Math.min(Math.max(parseInt(body.limit,10)||60,1),200) }; }
+    else if (fn === 'lookup')   {
+      const q = String(body.q || '').trim();
+      if (q.length < 2 || q.length > 60) return res.status(400).json({ error: 'bad query' });
+      rpc = 'sb_demand_lookup'; args = { p_q: q };
+    }
+    else return res.status(400).json({ error: 'unknown fn' });
+    try {
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${rpc}`, {
+        method: 'POST', headers: H, body: JSON.stringify(args),
+      });
+      const out = await r.json().catch(() => null);
+      if (!r.ok) return res.status(502).json({ error: 'demand failed' });
+      return res.status(200).json({ data: out });
+    } catch (e) {
+      return res.status(500).json({ error: 'demand failed' });
+    }
+  }
+
   // Payment-proof viewing — owner/manager only. Proofs live in PRIVATE storage;
   // the DB stores only the bucket path, and admins get a 10-minute signed URL.
   if (op === 'proof_url') {

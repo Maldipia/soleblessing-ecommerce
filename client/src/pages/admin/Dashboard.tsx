@@ -46,12 +46,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import AdminSettings from "./Settings";
 import AdminVisitors from "./Visitors";
+import AdminDemand from "./Demand";
 import { useInventory, refreshInventory } from "@/hooks/useInventory";
 import AdminPromos, { OnSaleNow } from "./Promos";
 import ShoeCleanerCampaign from "./ShoeCleanerCampaign";
 import ScanStation from "./ScanStation";
 
-type Section = "scan"|"overview"|"products"|"apparel"|"orders"|"customers"|"intake"|"reports"|"promos"|"flash"|"campaign"|"social"|"settings"|"analytics"|"system";
+type Section = "scan"|"overview"|"products"|"apparel"|"orders"|"customers"|"intake"|"reports"|"promos"|"flash"|"campaign"|"social"|"settings"|"analytics"|"demand"|"system";
 
 const ADMIN_KEY = "sb_admin_v1";
 const fmt = (c: number) => `₱${(c/100).toLocaleString("en-PH")}`;
@@ -2970,6 +2971,7 @@ export default function AdminDashboard() {
   const NAV = [
     {id:"overview"  as Section, icon:LayoutDashboard, label:"Dashboard",             group:"Overview"},
     {id:"analytics" as Section, icon:BarChart3,       label:"Analytics",             group:"Overview"},
+    {id:"demand"    as Section, icon:TrendingUp,      label:"Demand",                group:"Overview"},
     {id:"orders"    as Section, icon:ShoppingCart,    label:"Orders",                group:"Sales & Orders"},
     {id:"scan"      as Section, icon:ScanLine,        label:"Scan Station",          group:"Sales & Orders"},
     {id:"customers" as Section, icon:Users,           label:"Customers",             group:"Sales & Orders"},
@@ -4256,6 +4258,7 @@ export default function AdminDashboard() {
 
           {/* ── ANALYTICS ── */}
           {section==="analytics"&&<AdminVisitors/>}
+          {section==="demand"&&<AdminDemand/>}
           {section==="analytics"&&(
             <div className="grid md:grid-cols-2 gap-6">
               <div className="bg-white border border-gray-100 rounded-xl p-6">
