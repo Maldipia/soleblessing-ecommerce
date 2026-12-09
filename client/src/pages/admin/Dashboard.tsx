@@ -2597,7 +2597,31 @@ export default function AdminDashboard() {
   const [costDraft,setCostDraft]=useState<Record<string,string>>({});
   const [missingShown,setMissingShown]=useState(20);
   // ── Fill Costs tab: one line per MODEL (grouped by name), aligned grid ──
-  const [repTab,setRepTab]=useState<"overview"|"costs">("overview");
+  const [repTab,setRepTab]=useState<"overview"|"ledger"|"costs">("overview");
+  const [ledgerSearch,setLedgerSearch]=useState("");
+  const [ledgerMonth,setLedgerMonth]=useState("");
+  const [ledgerShown,setLedgerShown]=useState(80);
+  const ledgerMonths=useMemo(()=>Array.from(new Set(reportLines.map(l=>l.month))).sort((a,b)=>b.localeCompare(a)),[reportLines]);
+  const ledgerRows=useMemo(()=>{
+    const q=ledgerSearch.trim().toLowerCase();
+    return reportLines
+      .filter(l=>(!ledgerMonth||l.month===ledgerMonth)&&(!q||`${l.order} ${l.name} ${l.code} ${l.size}`.toLowerCase().includes(q)))
+      .sort((a,b)=>+new Date(b.created)-+new Date(a.created));
+  },[reportLines,ledgerSearch,ledgerMonth]);
+  const ledgerCSV=()=>{
+    const esc=(v:any)=>`"${String(v??"").replace(/"/g,'""')}"`;
+    const head="Order #,Date,Item,Code,Size,Qty,Amount,Unit Cost,Net";
+    const lines=ledgerRows.map(l=>{
+      const amt=(l.price*(l.qty||1))/100;
+      const cost=l.cost&&l.cost>0?(l.cost*(l.qty||1))/100:"";
+      const net=cost===""?"":amt-(cost as number);
+      return [l.order,String(l.created||"").slice(0,10),l.name,l.code,l.size,l.qty||1,amt,cost,net].map(esc).join(",");
+    });
+    const blob=new Blob([head+"\n"+lines.join("\n")],{type:"text/csv"});
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+    a.download=`soleblessing-ledger${ledgerMonth?"-"+ledgerMonth:""}.csv`;a.click();URL.revokeObjectURL(a.href);
+  };
+  
   const [costSearch,setCostSearch]=useState("");
   const [costMonth,setCostMonth]=useState("");   // "" = all, else "YYYY-MM"
   const costMonths=useMemo(()=>Array.from(new Set(missingCost.map(l=>l.month))).sort((a,b)=>b.localeCompare(a)),[missingCost]);
@@ -4833,7 +4857,7 @@ export default function AdminDashboard() {
             <div className="space-y-5">
               {/* sub-tabs */}
               <div className="flex gap-1.5 bg-gray-100 p-1.5 rounded-2xl w-fit">
-                {([["overview","📊 Overview"],["costs","✏️ Fill Costs"]] as const).map(([id,label])=>(
+                {([["overview","📊 Overview"],["ledger","📒 Ledger"],["costs","✏️ Fill Costs"]] as const).map(([id,label])=>(
                   <button key={id} onClick={()=>setRepTab(id)}
                     className={`px-5 py-2 rounded-xl text-[13px] font-extrabold transition-colors ${repTab===id?"bg-white text-[#0d2430] shadow-sm":"text-gray-500 hover:text-[#0d2430]"}`}>
                     {label}
@@ -4930,6 +4954,91 @@ export default function AdminDashboard() {
                 </table>
               </div>
               </>)}
+
+              {repTab==="ledger"&&(()=>{
+                // group filtered rows by month, preserving date order
+                const byMonth:[string,any[]][]=[];
+                ledgerRows.slice(0,ledgerShown).forEach(l=>{
+                  const last=byMonth[byMonth.length-1];
+                  if(last&&last[0]===l.month)last[1].push(l);else byMonth.push([l.month,[l]]);
+                });
+                const totalsOf=(ls:any[])=>{
+                  let sales=0,cost=0,net=0,qty=0;
+                  ls.forEach(l=>{const a=l.price*(l.qty||1);sales+=a;qty+=(l.qty||1);
+                    if(l.cost&&l.cost>0){const c=l.cost*(l.qty||1);cost+=c;net+=a-c;}});
+                  return {sales,cost,net,qty};
+                };
+                // month totals use ALL filtered rows of that month, not just rendered ones
+                const fullMonth=(m:string)=>totalsOf(ledgerRows.filter(l=>l.month===m));
+                const grand=totalsOf(ledgerRows);
+                return (<>
+                <div className="flex gap-2 flex-wrap items-center">
+                  <input value={ledgerSearch} onChange={e=>setLedgerSearch(e.target.value)}
+                    placeholder="🔍 Search order no., item, code…"
+                    className="flex-1 min-w-[190px] bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-[13px] outline-none focus:border-[#C9A84C]"/>
+                  <button onClick={()=>setLedgerMonth("")}
+                    className={`px-3.5 py-2 rounded-full text-xs font-bold border ${!ledgerMonth?"bg-[#0d2430] text-white border-[#0d2430]":"bg-white text-gray-500 border-gray-200"}`}>All months</button>
+                  {ledgerMonths.slice(0,6).map(m=>(
+                    <button key={m} onClick={()=>setLedgerMonth(ledgerMonth===m?"":m)}
+                      className={`px-3.5 py-2 rounded-full text-xs font-bold border ${ledgerMonth===m?"bg-[#0d2430] text-white border-[#0d2430]":"bg-white text-gray-500 border-gray-200"}`}>
+                      {new Date(m+"-01").toLocaleDateString("en-PH",{month:"short",year:"2-digit"})}</button>
+                  ))}
+                  <button onClick={ledgerCSV} className="ml-auto bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs font-black text-[#0d2430] hover:border-[#C9A84C]">⬇ CSV</button>
+                </div>
+                <div className="bg-white border border-gray-100 rounded-2xl overflow-x-auto">
+                  <div className="min-w-[920px]">
+                    <div className="grid grid-cols-[130px_70px_1fr_52px_100px_110px_110px] items-center gap-x-3 px-4 h-9 bg-gray-50/80 text-[9px] font-black uppercase tracking-[.12em] text-gray-400">
+                      <span>Order #</span><span>Date</span><span>Item</span>
+                      <span className="text-right">Qty</span><span className="text-right">Amount ₱</span>
+                      <span className="text-right">Unit Cost ₱</span><span className="text-right">Net ₱</span>
+                    </div>
+                    {byMonth.map(([m,ls])=>{
+                      const t=fullMonth(m);
+                      return (<div key={m}>
+                        <div className="grid grid-cols-[130px_70px_1fr_52px_100px_110px_110px] items-center gap-x-3 px-4 h-[42px] bg-[#0d2430] text-white">
+                          <span className="font-black text-[11px] uppercase tracking-wide col-span-3">{m?new Date(m+"-01").toLocaleDateString("en-PH",{month:"long",year:"numeric"}):"—"}</span>
+                          <span className="text-right font-black text-[11px]">{t.qty}</span>
+                          <span className="text-right font-black text-[11px]"><span className="block text-[7px] tracking-[.1em] text-white/50 uppercase">Sales</span>{fmt(t.sales)}</span>
+                          <span className="text-right font-black text-[11px]"><span className="block text-[7px] tracking-[.1em] text-white/50 uppercase">Cost</span>{fmt(t.cost)}</span>
+                          <span className="text-right font-black text-[11px] text-[#C9A84C]"><span className="block text-[7px] tracking-[.1em] text-white/50 uppercase">Net</span>{fmt(t.net)}</span>
+                        </div>
+                        {ls.map((l:any)=>{
+                          const amt=l.price*(l.qty||1);
+                          const hasCost=l.cost&&l.cost>0;
+                          return (
+                          <div key={`${l.oid}:${l.idx}`} className="grid grid-cols-[130px_70px_1fr_52px_100px_110px_110px] items-center gap-x-3 px-4 h-[40px] border-t border-gray-50 text-xs">
+                            <button onClick={()=>openOrder(l.order)} className="text-left font-bold text-[11px] text-[#0d2430] underline decoration-gray-300 underline-offset-2 hover:text-[#C9A84C] truncate">{l.order}</button>
+                            <span className="text-gray-400 text-[11px]">{String(l.created||"").slice(5,10).replace("-","/")}</span>
+                            <span className="font-extrabold truncate">{l.name} <span className="text-gray-400 font-semibold text-[11px]">· {l.size||"—"}{l.code?` · ${l.code}`:""}</span></span>
+                            <span className="text-right font-bold text-gray-600">{l.qty||1}</span>
+                            <span className="text-right font-bold text-gray-600">{fmt(amt)}</span>
+                            {hasCost
+                              ? <span className="text-right font-bold text-gray-600">{fmt(l.cost*(l.qty||1))}</span>
+                              : <button onClick={()=>{setCostSearch(l.order);setRepTab("costs");}} className="text-right text-[10px] font-bold text-amber-600 hover:underline">no cost yet →</button>}
+                            {hasCost
+                              ? <span className={`text-right font-black ${amt-l.cost*(l.qty||1)>=0?"text-green-600":"text-red-600"}`}>{fmt(amt-l.cost*(l.qty||1))}</span>
+                              : <span className="text-right text-[10px] font-bold text-amber-600">Fill Costs</span>}
+                          </div>);})}
+                      </div>);})}
+                    {ledgerRows.length===0&&<div className="py-10 text-center text-sm text-gray-400">No paid lines match.</div>}
+                    {ledgerRows.length>0&&ledgerShown>=ledgerRows.length&&(
+                      <div className="grid grid-cols-[130px_70px_1fr_52px_100px_110px_110px] items-center gap-x-3 px-4 h-[44px] bg-[#C9A84C]/15 border-t-2 border-[#C9A84C]">
+                        <span className="font-black text-[11px] uppercase tracking-wide col-span-3">{ledgerMonth?"Month total":"All time"} · {ledgerRows.length} lines</span>
+                        <span className="text-right font-black text-[11px]">{grand.qty}</span>
+                        <span className="text-right font-black text-[11px]">{fmt(grand.sales)}</span>
+                        <span className="text-right font-black text-[11px]">{fmt(grand.cost)}</span>
+                        <span className="text-right font-black text-[12px] text-green-700">{fmt(grand.net)}</span>
+                      </div>
+                    )}
+                  </div>
+                  {ledgerRows.length>ledgerShown&&(
+                    <div className="p-3 border-t border-gray-50">
+                      <AutoLoader onMore={()=>setLedgerShown(x=>x+120)} remaining={ledgerRows.length-ledgerShown}/>
+                    </div>
+                  )}
+                </div>
+                <p className="text-[10px] text-gray-400">Paid lines only, refunds excluded — same rule as the whole report. Net = Amount − Unit Cost, computed only on costed lines. Order # opens the order; "no cost yet" jumps to Fill Costs pre-searched.</p>
+                </>);})()}
 
               {repTab==="costs"&&(<>
               {/* progress strip */}
