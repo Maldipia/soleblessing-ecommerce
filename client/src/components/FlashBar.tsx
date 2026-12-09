@@ -44,7 +44,11 @@ export default function FlashBar() {
   if (!flash || left <= 0) return null;
 
   const h = Math.floor(left / 3600000), m = Math.floor((left % 3600000) / 60000), s = Math.floor((left % 60000) / 1000);
-  const go = () => setLocation("/flash-sale");
+  // Event mode: a banner-only campaign (no product, no price, no percent) —
+  // e.g. the 12/12 clearance where the DB prices themselves ARE the sale.
+  // Routes to the Sale page instead of the single-product flash landing.
+  const isEvent = !flash.sku && !flash.price && !flash.percent;
+  const go = () => setLocation(isEvent ? "/clearance" : "/flash-sale");
   if (location === "/flash-sale") return null; // the landing page has its own hero/countdown
   const flashPrice = flash.price || (flash.origPrice && flash.percent ? Math.floor(flash.origPrice * (100 - flash.percent) / 100) : 0);
 
@@ -61,7 +65,7 @@ export default function FlashBar() {
             <span className="bg-black/25 rounded px-1.5 py-0.5">{two(h)}</span>:
             <span className="bg-black/25 rounded px-1.5 py-0.5">{two(m)}</span>:
             <span className="bg-black/25 rounded px-1.5 py-0.5">{two(s)}</span>
-            <span className="ml-2 underline underline-offset-2 text-[11px]">SHOP NOW →</span>
+            <span className="ml-2 underline underline-offset-2 text-[11px]">{isEvent ? "SHOP SALE →" : "SHOP NOW →"}</span>
           </span>
         </div>
       </button>
@@ -71,15 +75,21 @@ export default function FlashBar() {
         <div className="max-w-6xl mx-auto px-4 mt-4" data-testid="flash-home-banner">
           <button onClick={go} className="w-full text-left">
             <div className="bg-[#0d2430] rounded-2xl text-white flex items-center gap-4 p-4 hover:opacity-95 transition">
-              {flash.imageUrl && <img src={flash.imageUrl} alt="" className="w-16 h-16 rounded-xl object-cover bg-white shrink-0" />}
+              {isEvent
+                ? <span className="bg-white text-red-600 font-black rounded-xl px-3.5 py-2 text-xl leading-none text-center shrink-0">12.12<small className="block text-[9px] tracking-[.14em] text-[#0d2430]">SALE</small></span>
+                : flash.imageUrl && <img src={flash.imageUrl} alt="" className="w-16 h-16 rounded-xl object-cover bg-white shrink-0" />}
               <div className="min-w-0">
-                <p className="font-black text-sm sm:text-base truncate">⚡ {flash.name}: {flash.productName || flash.sku}</p>
+                <p className="font-black text-sm sm:text-base truncate">⚡ {flash.name}{!isEvent && `: ${flash.productName || flash.sku}`}</p>
                 <p className="text-xs text-white/60 mt-0.5">
-                  {flash.origPrice ? <span className="line-through mr-1">{fmt(flash.origPrice)}</span> : null}
-                  {flashPrice ? <b className="text-white not-italic">{fmt(flashPrice)}</b> : `${flash.percent}% OFF`} · ends {new Date(flash.endsAt).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })} · while stocks last
+                  {isEvent
+                    ? <>Clearance prices live now · ends <b className="text-white">{new Date(flash.endsAt).toLocaleDateString("en-PH", { month: "short", day: "numeric" })}</b> · while stocks last</>
+                    : <>
+                        {flash.origPrice ? <span className="line-through mr-1">{fmt(flash.origPrice)}</span> : null}
+                        {flashPrice ? <b className="text-white not-italic">{fmt(flashPrice)}</b> : `${flash.percent}% OFF`} · ends {new Date(flash.endsAt).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })} · while stocks last
+                      </>}
                 </p>
               </div>
-              <span className="ml-auto shrink-0 bg-[#EA580C] text-white text-[11px] font-black rounded-full px-4 py-2">SHOP NOW →</span>
+              <span className="ml-auto shrink-0 bg-[#EA580C] text-white text-[11px] font-black rounded-full px-4 py-2">{isEvent ? "SHOP SALE →" : "SHOP NOW →"}</span>
             </div>
           </button>
         </div>
