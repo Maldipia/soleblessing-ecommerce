@@ -3,6 +3,18 @@
   "outputDirectory": "dist/public",
   "installCommand": "pnpm install",
   "functions": {
+    "api/admin.js": {
+      "maxDuration": 20
+    },
+    "api/inventory.js": {
+      "maxDuration": 20
+    },
+    "api/track.js": {
+      "maxDuration": 20
+    },
+    "api/auto-ship.js": {
+      "maxDuration": 60
+    },
     "api/ocr-label.js": {
       "maxDuration": 60
     },
