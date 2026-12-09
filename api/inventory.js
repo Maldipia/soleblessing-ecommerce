@@ -119,7 +119,9 @@ export default async function handler(req, res) {
     }
 
     const [invRes, imgRes, flashRows] = await Promise.allSettled([
-      fetchAll('sb_inventory?select=*&order=item_code.asc'),
+      // Explicit columns only — select=* dragged unit_cost, notes and other
+      // unused fields through disk and network on every uncached hit.
+      fetchAll('sb_inventory?select=item_code,name,sku,size,selling_price,srp,status,stock,condition,category,brand,tab,size_eur,size_cm,barcode,drive_url,created_at,updated_at&order=item_code.asc'),
       // is_box=true are warehouse box/label scans — never storefront material
       fetchAll('product_image_cache?select=item_code,supabase_url&sync_status=eq.OK&is_box=not.is.true&order=item_code.asc'),
       fetchActiveFlash(sbAuth),
