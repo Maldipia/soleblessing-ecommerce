@@ -4163,7 +4163,7 @@ export default function AdminDashboard() {
                       <div className="flex items-center gap-1.5 flex-wrap mb-3 -mt-1.5">
                         <button onClick={()=>invoiceLinkOp(sel,"issue")} disabled={linkBusy}
                           className="text-[11px] font-bold text-[#8a6d25] border border-[#C9A84C] px-2.5 py-1 rounded-lg hover:bg-[#C9A84C]/10 disabled:opacity-50">
-                          🔗 {invLink?.active?"Reissue customer link":"Customer link (7 days)"}</button>
+                          🔗 {invLink?.active?"Reissue customer link":`Customer link (${(String(sel.payment_method||"").toUpperCase()==="PRE-ORDER"||sel.payment_status==="awaiting_full_payment")?"30 days":"7 days"})`}</button>
                         {invLink?.active&&<>
                           <span className="text-[10px] font-semibold text-gray-500 whitespace-nowrap">valid until {fmtDate(invLink.expires_at)}</span>
                           {invLink.url&&<button onClick={()=>{navigator.clipboard.writeText(invLink.url).then(()=>toast.success("Link copied")).catch(()=>toast.error("Copy failed"));}}

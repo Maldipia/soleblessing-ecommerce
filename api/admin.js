@@ -464,10 +464,21 @@ export default async function handler(req, res) {
     const actorName = staff ? staff.id : 'OWNER';
     const orderNo = String(body.order_number || '').trim().toUpperCase();
     const action = String(body.action || 'issue');
-    const days = Math.min(Math.max(parseInt(body.days) || 7, 1), 60);
     if (!/^SB-[A-Z0-9-]{4,24}$/.test(orderNo)) return res.status(400).json({ error: 'order_number required' });
     const nowIso = () => new Date().toISOString();
     try {
+      // Pre-orders are paid over a longer window, so their customer invoice link
+      // lives a month (floor 30 days); regular orders default to 7. An explicit
+      // days value can push further (cap 60) but never below the pre-order floor.
+      let isPreorder = false;
+      try {
+        const po = await fetch(`${SUPABASE_URL}/rest/v1/sb_orders?order_number=eq.${encodeURIComponent(orderNo)}&select=payment_method,payment_status&limit=1`, { headers: H_SVC() });
+        const [od] = po.ok ? await po.json() : [];
+        isPreorder = !!od && (String(od.payment_method || '').toUpperCase() === 'PRE-ORDER' || od.payment_status === 'awaiting_full_payment');
+      } catch { /* treat as regular order */ }
+      const days = isPreorder
+        ? Math.min(Math.max(parseInt(body.days) || 30, 30), 60)
+        : Math.min(Math.max(parseInt(body.days) || 7, 1), 60);
       if (action === 'status') {
         const r = await fetch(`${SUPABASE_URL}/rest/v1/sb_invoice_tokens?order_number=eq.${encodeURIComponent(orderNo)}&order=issued_at.desc&limit=1&select=token,issued_at,issued_by,expires_at,extended_at,revoked_at`, { headers: H_SVC() });
         const [t] = r.ok ? await r.json() : [];
