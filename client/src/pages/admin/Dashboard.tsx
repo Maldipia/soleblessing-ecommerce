@@ -3760,10 +3760,11 @@ export default function AdminDashboard() {
                               <div className="text-[10px] text-gray-400 whitespace-nowrap">{o.contact_number}</div>
                             </td>
                             <td className="px-1.5 py-2.5">
-                              {(()=>{const b=mopOf(o);const raw=String(o.payment_method||"").trim();
-                                const label=b==="cod"?"COD":b==="straight"?(/gcash/i.test(raw)?"GCash":/maya/i.test(raw)?"Maya":/bank|union/i.test(raw)?"Bank":/card|cc/i.test(raw)?"Card":"Straight"):(raw?raw.replace(/_/g," ").slice(0,12).toUpperCase():"Other");
-                                const cls=b==="cod"?"border-gray-300 text-gray-600":b==="straight"?"border-emerald-300 text-emerald-700 bg-emerald-50":"border-amber-300 text-amber-700 bg-amber-50";
-                                return <span className={`text-[10px] font-bold border px-2 py-0.5 rounded-full whitespace-nowrap ${cls}`}>{b==="cod"?"💵 ":b==="straight"?"💳 ":""}{label}</span>;})()}
+                              {(()=>{
+                                // Show the customer's chosen MOP verbatim — never inferred or re-labeled.
+                                const raw=String(o.payment_method||"").trim();
+                                if(!raw)return <span className="text-gray-300">—</span>;
+                                return <span className="text-[10px] font-bold border border-gray-300 text-gray-600 px-2 py-0.5 rounded-full whitespace-nowrap uppercase">{raw.replace(/_/g," ")}</span>;})()}
                             </td>
                             <td className="px-1.5 py-2.5">{payBadge(o)}</td>
                             <td className="px-1.5 py-2.5">
