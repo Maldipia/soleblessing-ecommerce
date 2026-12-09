@@ -13,26 +13,30 @@ type Row = {
   times_added: number; shoppers: number; session_abandoned: number;
   cart_price: number | null; last_added: string | null; days_since: number;
   name: string | null; brand: string | null; status: string | null;
-  stock: number | null; selling_price: number | null; ever_sold: number;
+  stock: number | null; selling_price: number | null; unit_cost: number | null;
+  srp: number | null; ever_sold: number; is_money: boolean; is_hype: boolean;
+  suggested_move: string; target_price: number | null;
 };
 type Cards = {
   total_atc: number; atc_24h: number; distinct_pairs: number;
-  checkouts: number; purchases: number; wanted_unsold: number;
+  checkouts: number; purchases: number; wanted_unsold: number; to_reprice: number;
 };
 
-function verdict(r: Row): { label: string; cls: string } {
-  const avail = r.status === "Available" && (r.stock || 0) > 0;
-  if (avail && r.ever_sold === 0) {
-    if (r.selling_price != null && r.cart_price != null && r.selling_price < r.cart_price)
-      return { label: "PRICED DOWN", cls: "bg-amber-500/10 text-amber-300 border-amber-500/30" };
-    return { label: "CUT PRICE", cls: "bg-red-500/10 text-red-300 border-red-500/30" };
+// Rule-based move -> chip. Target price (floor) rendered beside Down/Raise.
+function moveMeta(m: string): { label: string; cls: string; note?: string } {
+  switch (m) {
+    case "Down":     return { label: "↓ Down", cls: "bg-amber-500/15 text-amber-300 border-amber-500/40" };
+    case "Raise":    return { label: "↑ Raise", cls: "bg-sky-500/15 text-sky-300 border-sky-500/40" };
+    case "Restock":  return { label: "Restock", cls: "bg-violet-500/15 text-violet-300 border-violet-500/40" };
+    case "Hold":     return { label: "Hold", cls: "bg-slate-400/15 text-slate-200 border-slate-400/40", note: "money size" };
+    case "Converts": return { label: "Converts", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40" };
+    case "At floor": return { label: "At floor", cls: "bg-white/5 text-white/45 border-white/15" };
+    case "Down?":    return { label: "↓ Down", cls: "bg-amber-500/10 text-amber-300/80 border-amber-500/25", note: "add cost" };
+    case "Ignore":   return { label: "Ignore", cls: "bg-white/5 text-white/30 border-white/10", note: "1 shopper" };
+    default:         return { label: m || "—", cls: "bg-white/5 text-white/40 border-white/10" };
   }
-  if (!avail && r.ever_sold > 0 && r.shoppers > r.ever_sold)
-    return { label: "RESTOCK", cls: "bg-amber-500/10 text-amber-300 border-amber-500/30" };
-  if (r.ever_sold > 0 && avail)
-    return { label: "CONVERTS", cls: "bg-emerald-500/10 text-emerald-300 border-emerald-500/30" };
-  return { label: "—", cls: "bg-white/5 text-white/40 border-white/10" };
 }
+const ACTION_MOVES = new Set(["Down", "Raise", "Restock"]);
 
 const EV: Record<string, { label: string; cls: string }> = {
   add_to_cart:     { label: "Added to cart",  cls: "bg-sky-500/15 text-sky-300 border-sky-500/30" },
@@ -94,10 +98,7 @@ export default function AdminDemand() {
 
   const shown = useMemo(() => rows.filter(r => {
     if (brand !== "all" && (r.brand || "") !== brand) return false;
-    if (onlyActionable) {
-      const v = verdict(r).label;
-      if (v !== "CUT PRICE" && v !== "PRICED DOWN" && v !== "RESTOCK") return false;
-    }
+    if (onlyActionable && !ACTION_MOVES.has(r.suggested_move)) return false;
     return true;
   }), [rows, brand, onlyActionable]);
 
@@ -133,7 +134,7 @@ export default function AdminDemand() {
               { n: cards.distinct_pairs, l: "Pairs + sizes", d: "picked" },
               { n: cards.checkouts, l: "Checkouts", d: `${cards.purchases} bought` },
               { n: cards.purchases, l: "Purchases", d: "completed" },
-              { n: cards.wanted_unsold, l: "In-stock · unsold", d: "action list", hot: true },
+              { n: cards.to_reprice, l: "Needs repricing", d: "down / raise", hot: true },
             ].map((k, i) => (
               <div key={i} className={`rounded-xl border p-3 ${k.hot ? "border-red-500/30 bg-red-500/5" : "border-white/10 bg-white/[0.03]"}`}>
                 <div className={`text-2xl font-extrabold ${k.hot ? "text-red-400" : "text-white"}`}>{k.n ?? 0}</div>
@@ -163,12 +164,12 @@ export default function AdminDemand() {
                   <Th>Code</Th><Th>Pair</Th><Th>Brand</Th><Th c="text-center">Size</Th><Th c="text-right">Cart price</Th>
                   <Th c="text-center">Added</Th><Th c="text-center">Shoppers</Th>
                   <Th c="text-center">Abandoned</Th><Th c="text-center">Sold ever</Th>
-                  <Th c="text-center">Stock</Th><Th c="text-center">Last</Th><Th c="text-center">Verdict</Th>
+                  <Th c="text-center">Stock</Th><Th c="text-center">Last</Th><Th c="text-center">Suggested move</Th>
                 </tr>
               </thead>
               <tbody>
                 {shown.map((r, i) => {
-                  const v = verdict(r);
+                  const mv = moveMeta(r.suggested_move);
                   const avail = r.status === "Available" && (r.stock || 0) > 0;
                   return (
                     <tr key={i} className="border-b border-white/[0.04] last:border-0 hover:bg-white/[0.02]">
@@ -191,8 +192,10 @@ export default function AdminDemand() {
                           : <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/5 text-white/40 border border-white/10">{r.status === "Sold" ? "Sold out" : (r.status || "—")}</span>}
                       </td>
                       <td className="px-2.5 py-2 text-center text-[11px] text-white/40 whitespace-nowrap">{r.days_since === 0 ? "today" : `${r.days_since}d`}</td>
-                      <td className="px-2.5 py-2 text-center">
-                        <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${v.cls}`}>{v.label}</span>
+                      <td className="px-2.5 py-2 text-center whitespace-nowrap">
+                        <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${mv.cls}`}>{mv.label}</span>
+                        {r.target_price != null && <span className="ml-1 text-[11px] font-bold text-white/80">{peso(r.target_price)}</span>}
+                        {r.target_price == null && mv.note && <span className="ml-1 text-[10px] text-white/35">{mv.note}</span>}
                       </td>
                     </tr>
                   );
@@ -203,10 +206,20 @@ export default function AdminDemand() {
               </tbody>
             </table>
           </div>
-          <p className="mt-3 text-[11px] text-white/35 leading-relaxed">
-            <b className="text-white/55">Abandoned</b> = picked this size but left without buying that visit. &nbsp;
-            <b className="text-white/55">Sold ever</b> = how many of this exact pair + size have actually been ordered, all-time — a red <span className="text-red-400 font-bold">0</span> is real demand that still hasn't converted.
-          </p>
+          <div className="mt-3 text-[11px] text-white/35 leading-relaxed space-y-1.5">
+            <p>
+              <b className="text-white/55">Abandoned</b> = picked this size but left without buying that visit. &nbsp;
+              <b className="text-white/55">Sold ever</b> = how many of this exact pair + size have actually been ordered, all-time — a red <span className="text-red-400 font-bold">0</span> is real demand that still hasn't converted.
+            </p>
+            <p>
+              <b className="text-white/55">Suggested move</b> applies your rules automatically — the price next to it is the target:&nbsp;
+              <span className="text-amber-300 font-bold">↓ Down</span> to your floor (non-hype cost −₱300, hype cost −₱1,000); &nbsp;
+              <span className="text-sky-300 font-bold">↑ Raise</span> when it's bleeding far below the hype floor; &nbsp;
+              <span className="text-violet-300 font-bold">Restock</span> when it's sold out but still wanted; &nbsp;
+              <span className="text-slate-200 font-bold">Hold</span> on money sizes (never on sale — use urgency instead); &nbsp;
+              <span className="text-white/50 font-bold">Ignore</span> single-browser rows. Always your call — this is a shortlist, not an auto-change.
+            </p>
+          </div>
         </>
       )}
 
