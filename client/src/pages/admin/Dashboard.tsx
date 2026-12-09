@@ -4394,7 +4394,7 @@ export default function AdminDashboard() {
                 {fsRows.map(f=>(
                   <div key={f.id} className="flex items-center justify-between gap-2 text-xs font-bold text-[#0d2430] border-b border-gray-50 py-2 last:border-0">
                     <span className="truncate">{f.name} — {(f.skus||[]).join(", ")||`${(f.item_codes||[]).length} items`}</span>
-                    <span className="text-gray-400 whitespace-nowrap">{f.sale_price?peso(f.sale_price):`${f.percent}%`} · sold {f.sold||0} · {peso(f.revenue||0)}</span>
+                    <span className="text-gray-400 whitespace-nowrap">{f.sale_price?peso(f.sale_price):f.percent?`${f.percent}%`:"event"} · sold {f.sold||0} · {peso(f.revenue||0)}</span>
                     <span className={`text-[9px] font-black rounded-full px-2 py-0.5 whitespace-nowrap ${f.state==="live"?"bg-red-50 text-red-600":f.state==="scheduled"?"bg-[#FFF7F1] text-[#b45309]":"bg-gray-100 text-gray-500"}`}>{f.state.toUpperCase()}</span>
                   </div>
                 ))}
