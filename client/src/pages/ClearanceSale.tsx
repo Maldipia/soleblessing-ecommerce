@@ -1,5 +1,5 @@
 // SB2.0 — Clearance: white grid, orange SALE identity. Live /api/inventory data.
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useInventory } from "@/hooks/useInventory";
 import { useLocation } from "wouter";
 import { Search, Heart, Flame } from "lucide-react";
@@ -19,6 +19,28 @@ export default function ClearanceSale() {
   const [, setLocation] = useLocation();
   const { data: raw, isLoading, error, refetch } = useInventory();
   const { toggle, isWishlisted } = useWishlist();
+
+  // 12.12 event: pull the active banner campaign's end date for the big countdown
+  const [eventEnds, setEventEnds] = useState<string | null>(null);
+  const [eventName, setEventName] = useState<string>("");
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    let on = true;
+    fetch("/api/inventory?flash=1").then(r => r.ok ? r.json() : null).then(d => {
+      if (on && d && d.flash && d.flash.endsAt) { setEventEnds(d.flash.endsAt); setEventName(d.flash.name || ""); }
+    }).catch(() => {});
+    return () => { on = false; };
+  }, []);
+  useEffect(() => {
+    if (!eventEnds) return;
+    const tick = () => setLeft(Math.max(new Date(eventEnds).getTime() - Date.now(), 0));
+    tick(); const t = setInterval(tick, 1000); return () => clearInterval(t);
+  }, [eventEnds]);
+  const showEvent = !!eventEnds && left > 0;
+  const two = (n: number) => String(n).padStart(2, "0");
+  const cdD = Math.floor(left / 86400000), cdH = Math.floor((left % 86400000) / 3600000),
+        cdM = Math.floor((left % 3600000) / 60000), cdS = Math.floor((left % 60000) / 1000);
+  const eventLabel = /12\s*[\/.]\s*12/.test(eventName) ? "12.12" : "SALE";
 
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("discount-high");
@@ -77,15 +99,56 @@ export default function ClearanceSale() {
   return (
     <div className="min-h-screen bg-white">
       {/* Header band */}
-      <div className="bg-[#0a0a0a] px-5 md:px-10 py-10 md:py-12">
-        <div className="max-w-[1400px] mx-auto">
-          <p className="text-[10px] font-black tracking-[.24em] uppercase text-[#FF5A1F] mb-2 flex items-center gap-1.5">
-            <Flame className="h-3.5 w-3.5" />{maxDiscount > 0 ? `Up to ${maxDiscount}% off` : "Deals"}
-          </p>
-          <h1 className="text-[32px] md:text-5xl font-black text-white tracking-[-.01em] leading-none">Clearance Sale</h1>
-          <p className="text-white/50 text-xs mt-2 font-semibold">{isLoading ? "Loading…" : `${filtered.length} deals · once it's gone, it's gone`}</p>
+      {showEvent ? (
+        <div className="relative overflow-hidden bg-[#0a0a0a] px-5 md:px-10 py-12 md:py-16"
+          style={{ backgroundImage: "radial-gradient(1000px 360px at 82% -10%, rgba(234,88,12,.5), transparent 60%), radial-gradient(760px 420px at -8% 125%, rgba(220,38,38,.42), transparent 55%)" }}>
+          <div className="max-w-[1400px] mx-auto">
+            <p className="text-[10px] font-black tracking-[.22em] uppercase text-[#FF5A1F] mb-3 flex items-center gap-1.5">
+              <Flame className="h-3.5 w-3.5" /> Clearance · while stocks last
+            </p>
+            <h1 className="font-black tracking-[-.03em] leading-[.85] text-white"
+              style={{ fontSize: "clamp(58px,13vw,150px)",
+                backgroundImage: "linear-gradient(180deg,#fff 0%,#ffe3cf 55%,#EA580C 140%)",
+                WebkitBackgroundClip: "text", backgroundClip: "text", WebkitTextFillColor: "transparent",
+                filter: "drop-shadow(0 6px 24px rgba(234,88,12,.35))" }}>
+              {eventLabel}
+              <span className="block text-white font-extrabold"
+                style={{ fontSize: "clamp(18px,4vw,40px)", letterSpacing: ".42em", WebkitTextFillColor: "#fff", marginTop: "4px", paddingLeft: ".5em" }}>SALE</span>
+            </h1>
+            <p className="mt-4 text-sm font-extrabold text-white">
+              UP TO <span className="text-[#C9A84C]">{maxDiscount}% OFF</span> — once it's gone, it's gone
+            </p>
+            {/* countdown */}
+            <div className="mt-7">
+              <p className="text-[10px] tracking-[.2em] uppercase text-white/60 font-extrabold mb-2">⏳ Ends in</p>
+              <div className="flex gap-2 md:gap-2.5 items-center">
+                {[["Days", cdD], ["Hrs", cdH], ["Min", cdM], ["Sec", cdS]].map(([lbl, v], i) => (
+                  <div key={lbl as string} className="flex items-center gap-2 md:gap-2.5">
+                    {i > 0 && <span className="text-3xl md:text-4xl font-black text-white/25">:</span>}
+                    <div className="rounded-2xl text-center px-1.5 py-2.5 md:py-3 min-w-[64px] md:min-w-[80px]"
+                      style={{ background: "rgba(255,255,255,.08)", border: "1px solid rgba(255,255,255,.14)" }}>
+                      <b className="block font-black tabular-nums leading-none"
+                        style={{ fontSize: "clamp(26px,6vw,46px)", backgroundImage: "linear-gradient(180deg,#fff,#ffd9bf)", WebkitBackgroundClip: "text", backgroundClip: "text", WebkitTextFillColor: "transparent" }}>{two(v as number)}</b>
+                      <span className="block mt-1.5 text-[9px] tracking-[.16em] uppercase text-white/50 font-extrabold">{lbl}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <p className="text-white/45 text-xs mt-6 font-semibold">{isLoading ? "Loading…" : `${filtered.length} deals live`}</p>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="bg-[#0a0a0a] px-5 md:px-10 py-10 md:py-12">
+          <div className="max-w-[1400px] mx-auto">
+            <p className="text-[10px] font-black tracking-[.24em] uppercase text-[#FF5A1F] mb-2 flex items-center gap-1.5">
+              <Flame className="h-3.5 w-3.5" />{maxDiscount > 0 ? `Up to ${maxDiscount}% off` : "Deals"}
+            </p>
+            <h1 className="text-[32px] md:text-5xl font-black text-white tracking-[-.01em] leading-none">Clearance Sale</h1>
+            <p className="text-white/50 text-xs mt-2 font-semibold">{isLoading ? "Loading…" : `${filtered.length} deals · once it's gone, it's gone`}</p>
+          </div>
+        </div>
+      )}
 
       {/* Search + sort */}
       <div className="sticky top-[60px] z-20 bg-white/95 backdrop-blur border-b border-[#f0f0ef]">
