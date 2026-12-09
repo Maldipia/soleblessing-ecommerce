@@ -2618,6 +2618,19 @@ export default function AdminDashboard() {
       m.set(key,g);});
     return Array.from(m.values()).sort((a,b)=>+new Date(b.newest)-+new Date(a.newest));
   },[missingCost,costSearch,costMonth]);
+  // Auto-fill cost drafts from inventory records (costMap: item_code -> unit_cost).
+  // Only fills empty drafts once, so the value stays fully editable.
+  useEffect(()=>{
+    if(!costGroups.length||!Object.keys(costMap).length)return;
+    setCostDraft(d=>{
+      let changed=false;const n={...d};
+      costGroups.forEach((g:any)=>{
+        if(n[g.key]!==undefined)return;
+        for(const l of g.lines){const c=costMap[l.code];if(c>0){n[g.key]=String(Math.round(c/100));changed=true;break;}}
+      });
+      return changed?n:d;
+    });
+  },[costGroups,costMap]);
   const [groupsShown,setGroupsShown]=useState(30);
   const [savingGroup,setSavingGroup]=useState<string|null>(null);
   const saveGroupCost=async(g:any)=>{
@@ -4994,7 +5007,7 @@ export default function AdminDashboard() {
                   </div>
                 )}
               </div>
-              <p className="text-[10px] text-gray-400">Enter = save, at lilipat ang cursor sa susunod. One line per model — pag maraming pares, isang cost at "Save all". Pre-orders at lumang codes: i-type ang acquisition cost once, permanenteng naka-save sa order.</p>
+              <p className="text-[10px] text-gray-400">Enter = save, then the cursor moves to the next line. One line per model — many pairs share one cost via "Save all". Costs pre-fill from your inventory records when the item code already has one — still editable before saving.</p>
               </>)}
             </div>
           )}
