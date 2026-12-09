@@ -3764,7 +3764,10 @@ export default function AdminDashboard() {
                                 // Show the customer's chosen MOP verbatim — never inferred or re-labeled.
                                 const raw=String(o.payment_method||"").trim();
                                 if(!raw)return <span className="text-gray-300">—</span>;
-                                return <span className="text-[10px] font-bold border border-gray-300 text-gray-600 px-2 py-0.5 rounded-full whitespace-nowrap uppercase">{raw.replace(/_/g," ")}</span>;})()}
+                                // Color by bucket (matches the MOP tabs); the TEXT stays verbatim.
+                                const b=mopOf(o);
+                                const cls=b==="cod"?"border-sky-300 bg-sky-50 text-sky-700":b==="straight"?"border-emerald-300 bg-emerald-50 text-emerald-700":"border-violet-300 bg-violet-50 text-violet-700";
+                                return <span className={`text-[10px] font-bold border px-2 py-0.5 rounded-full whitespace-nowrap uppercase ${cls}`}>{raw.replace(/_/g," ")}</span>;})()}
                             </td>
                             <td className="px-1.5 py-2.5">{payBadge(o)}</td>
                             <td className="px-1.5 py-2.5">
