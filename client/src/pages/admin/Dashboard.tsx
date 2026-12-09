@@ -3643,6 +3643,12 @@ export default function AdminDashboard() {
             const liveSales=(arr:any[])=>arr.filter(o=>o.status!=="cancelled").reduce((s,o)=>s+(o.total||0),0);
             const delta7=(a:number,b:number)=>b===0?(a>0?100:0):Math.round(((a-b)/b)*100);
             const dOrd=delta7(in7.length,prev7.length), dSales=delta7(liveSales(in7),liveSales(prev7));
+            // NET sales (owner's rule): paid lines only, amount − unit cost on costed lines
+            const netOf=(ls:any[])=>ls.reduce((s,l)=>s+((l.cost&&l.cost>0)?(l.price-l.cost)*(l.qty||1):0),0);
+            const grossPaid=reportLines.reduce((s,l)=>s+l.price*(l.qty||1),0);
+            const in7L=reportLines.filter(l=>now-new Date(l.created).getTime()<WK);
+            const prev7L=reportLines.filter(l=>{const t=now-new Date(l.created).getTime();return t>=WK&&t<2*WK;});
+            const dNet=delta7(netOf(in7L),netOf(prev7L));
             const isFB=channelFilter==="sheet_import";
             const srcCnt=(s:string)=>sbOrders.filter(o=>(o.source||"website")===s).length;
             const base=channelFilter==="all"?sbOrders:sbOrders.filter(o=>(o.source||"website")===channelFilter);
@@ -3703,9 +3709,10 @@ export default function AdminDashboard() {
                   {deltaEl(dOrd)}
                 </div>
                 <div className="bg-white border border-gray-100 rounded-xl p-4">
-                  <div className="flex items-center gap-2 text-[11px] font-semibold text-gray-500 mb-1"><DollarSign className="h-3.5 w-3.5 text-[#C9A84C]"/> Total Sales</div>
-                  <div className="text-2xl font-black text-[#0d2430]">{fmt(liveSales(sbOrders))}</div>
-                  {deltaEl(dSales)}
+                  <div className="flex items-center gap-2 text-[11px] font-semibold text-gray-500 mb-1"><DollarSign className="h-3.5 w-3.5 text-[#C9A84C]"/> Net Sales</div>
+                  <div className="text-2xl font-black text-green-600">{fmt(netOf(reportLines))}</div>
+                  {deltaEl(dNet)}
+                  <div className="text-[10px] text-gray-400 mt-0.5">gross {fmt(grossPaid)} paid · net = after unit costs</div>
                 </div>
                 <button onClick={()=>setOrderFilter("processing")} className="bg-white border border-gray-100 rounded-xl p-4 text-left hover:border-[#C9A84C] transition-colors">
                   <div className="flex items-center gap-2 text-[11px] font-semibold text-gray-500 mb-1"><Package className="h-3.5 w-3.5 text-amber-500"/> To Pack</div>
