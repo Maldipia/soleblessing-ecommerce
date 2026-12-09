@@ -3731,6 +3731,7 @@ export default function AdminDashboard() {
                           <th className="pl-3 pr-1.5 py-3">Order No.</th>
                           <th className="px-1.5 py-3">Date & Time</th>
                           <th className="px-1.5 py-3">Customer</th>
+                          <th className="px-1.5 py-3">MOP</th>
                           <th className="px-1.5 py-3">Payment</th>
                           <th className="px-1.5 py-3">Proof</th>
                           <th className="px-1.5 py-3">Shipping</th>
@@ -3758,6 +3759,12 @@ export default function AdminDashboard() {
                               <div className="font-bold text-[#0d2430] whitespace-nowrap max-w-[130px] truncate">{o.customer_name}</div>
                               <div className="text-[10px] text-gray-400 whitespace-nowrap">{o.contact_number}</div>
                             </td>
+                            <td className="px-1.5 py-2.5">
+                              {(()=>{const b=mopOf(o);const raw=String(o.payment_method||"").trim();
+                                const label=b==="cod"?"COD":b==="straight"?(/gcash/i.test(raw)?"GCash":/maya/i.test(raw)?"Maya":/bank|union/i.test(raw)?"Bank":/card|cc/i.test(raw)?"Card":"Straight"):(raw?raw.replace(/_/g," ").slice(0,12).toUpperCase():"Other");
+                                const cls=b==="cod"?"border-gray-300 text-gray-600":b==="straight"?"border-emerald-300 text-emerald-700 bg-emerald-50":"border-amber-300 text-amber-700 bg-amber-50";
+                                return <span className={`text-[10px] font-bold border px-2 py-0.5 rounded-full whitespace-nowrap ${cls}`}>{b==="cod"?"💵 ":b==="straight"?"💳 ":""}{label}</span>;})()}
+                            </td>
                             <td className="px-1.5 py-2.5">{payBadge(o)}</td>
                             <td className="px-1.5 py-2.5">
                               {o.payment_proof_url
@@ -3772,7 +3779,7 @@ export default function AdminDashboard() {
                             </td>
                           </tr>);
                         })}
-                        {rows.length===0&&<tr><td colSpan={6} className="py-16 text-center text-sm text-gray-400">No orders found</td></tr>}
+                        {rows.length===0&&<tr><td colSpan={7} className="py-16 text-center text-sm text-gray-400">No orders found</td></tr>}
                       </tbody>
                     </table>
                   </div>
