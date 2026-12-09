@@ -47,7 +47,7 @@ import { toast } from "sonner";
 import AdminSettings from "./Settings";
 import AdminVisitors from "./Visitors";
 import { useInventory, refreshInventory } from "@/hooks/useInventory";
-import AdminPromos from "./Promos";
+import AdminPromos, { OnSaleNow } from "./Promos";
 import ShoeCleanerCampaign from "./ShoeCleanerCampaign";
 import ScanStation from "./ScanStation";
 
@@ -4399,6 +4399,7 @@ export default function AdminDashboard() {
                   </div>
                 ))}
               </div>
+              <OnSaleNow />
             </div>);
           })()}
 

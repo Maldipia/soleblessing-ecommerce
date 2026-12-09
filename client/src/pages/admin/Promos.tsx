@@ -210,7 +210,7 @@ function PromoModal({ promo, onClose, onSave }: { promo?: Promo; onClose: () => 
 // ─── On Sale Now: every pair currently discounted (sale < SRP) ──────────────
 // One line per pair. ✕ pulls it out of the sale: restores the price it had
 // before the 12/12 cuts (from the activity log) or SRP when no record exists.
-function OnSaleNow() {
+export function OnSaleNow() {
   const [rows, setRows] = useState<any[]>([]);
   const [wasMap, setWasMap] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
@@ -494,8 +494,6 @@ export default function AdminPromos() {
           })}
         </div>
       )}
-
-      <OnSaleNow />
     </div>
   );
 }
