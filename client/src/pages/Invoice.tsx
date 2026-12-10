@@ -278,6 +278,21 @@ export default function Invoice() {
               </div>
             )}
 
+            {/* ── standing policy notice: shown on every invoice ── */}
+            <div className="rounded-xl border border-[#fcd34d] bg-[#fffbeb] p-4 md:p-5 mb-2">
+              <div className="flex items-start gap-2.5">
+                <span className="text-[17px] leading-none mt-0.5">📌</span>
+                <div>
+                  <p className="text-[12.5px] font-black text-[#92400e] mb-1">Please Take Note</p>
+                  <p className="text-[12px] leading-relaxed text-[#78350f]">
+                    {paid
+                      ? <>This transaction has already been <b>processed</b> and your payment <b>confirmed</b>. As per our policy, completed orders are <b>non-refundable</b> and <b>non-transferable</b>. Thank you for your understanding and for shopping with SoleBlessing.</>
+                      : <>Please note: once processed, your order is <b>non-refundable</b> and <b>non-transferable</b>. Kindly review your order details carefully before completing your payment. Thank you for shopping with SoleBlessing.</>}
+                  </p>
+                </div>
+              </div>
+            </div>
+
             {/* ── support footer ── */}
             <div className="border-t border-[#f0f0ef] pt-5 mt-4 grid md:grid-cols-2 gap-4 items-center">
               <div className="flex items-center gap-3">
