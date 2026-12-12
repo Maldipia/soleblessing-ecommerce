@@ -822,12 +822,21 @@ function CreateOrderModal({inventory,costMap,onClose,onPlaced,prefill,initialLin
     catch{ toast.error("Draft save failed"); }
   };
 
-  const lookup=(code:string)=> (inventory||[]).find((p:any)=>(p.itemCode||"").toUpperCase()===code.trim().toUpperCase());
+  // normalize both sides (strip spaces + uppercase) like the server's sb_norm_code.
+  // Apparel keeps each size as its own code (AP003-S, AP003-FREESIZE…), so if a bare
+  // base code is typed and exactly one size is in stock, resolve to that one variant.
+  const lookup=(code:string)=>{
+    const inv=inventory||[]; const n=normSBCode(code);
+    const exact=inv.find((p:any)=>normSBCode(p.itemCode||"")===n);
+    if(exact) return exact;
+    const variants=inv.filter((p:any)=>normSBCode(p.itemCode||"").startsWith(n+"-"));
+    return variants.length===1?variants[0]:undefined;
+  };
   const setLine=(i:number,patch:Partial<OrderLine>)=>setLines(ls=>ls.map((l,j)=>j===i?{...l,...patch}:l));
   const onCode=(i:number,raw:string)=>{
     const code=raw.toUpperCase();
     const hit=code&&code!=="PO"?lookup(code):null;
-    if(hit) setLine(i,{code,name:hit.name,sku:hit.sku||"",size:hit.size||"",
+    if(hit) setLine(i,{code:hit.itemCode,name:hit.name,sku:hit.sku||"",size:hit.size||"",
       price:String(Math.round((hit.sellingPrice||hit.srp||0)/100)),cost:costMap[hit.itemCode]||null,found:true});
     else setLine(i,{code,found:false,cost:null});
   };
@@ -949,8 +958,8 @@ function CreateOrderModal({inventory,costMap,onClose,onPlaced,prefill,initialLin
 
           <div className="flex items-center justify-between border-t border-gray-100 pt-4 flex-wrap gap-3">
             <div className="flex items-center gap-2 text-sm flex-wrap">
-              <span className="text-gray-500">Shipping ₱</span>
-              <input className={`${inp} ${walkin?"bg-gray-100 text-gray-400":""}`} style={{width:96,flex:"0 0 auto"}} placeholder="0" inputMode="decimal" value={walkin?"0":shipFee} onChange={e=>setShipFee(e.target.value)} disabled={walkin} title={walkin?"No shipping on walk-in sales":undefined}/>
+              {!walkin&&<><span className="text-gray-500">Shipping ₱</span>
+              <input className={inp} style={{width:96,flex:"0 0 auto"}} placeholder="0" inputMode="decimal" value={shipFee} onChange={e=>setShipFee(e.target.value)}/></>}
               <span className="text-gray-500">Discount ₱</span>
               <input className={inp} style={{width:96,flex:"0 0 auto"}} placeholder="0" inputMode="decimal" value={discount} onChange={e=>setDiscount(e.target.value)}/>
             </div>
