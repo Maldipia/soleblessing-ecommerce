@@ -809,6 +809,8 @@ function CreateOrderModal({inventory,costMap,onClose,onPlaced,prefill,initialLin
   const draft = (()=>{ if(!DRAFT_KEY) return null; try{ return JSON.parse(localStorage.getItem(DRAFT_KEY)||"null"); }catch{ return null; } })();
   const [cust,setCust]=useState(draft?.cust || prefill?.cust || {name:"",fbName:"",contact:"",email:"",address:"",region:"",city:"",notes:initialNotes||""});
   const [pm,setPm]=useState(draft?.pm || prefill?.pm || "cod");
+  const [channel,setChannel]=useState<"manual"|"walkin">("manual");
+  const walkin = channel==="walkin";
   const [shipFee,setShipFee]=useState(draft?.shipFee || "");
   const [discount,setDiscount]=useState(draft?.discount || "");
   const [lines,setLines]=useState<OrderLine[]>(draft?.lines?.length ? draft.lines : initialLines?.length ? initialLines : [{...BLANK_LINE}]);
@@ -840,16 +842,17 @@ function CreateOrderModal({inventory,costMap,onClose,onPlaced,prefill,initialLin
       name:l.name.trim(),sku:l.sku.trim(),size:l.size.trim(),
       price:Math.round(Number(l.price)*100),qty:parseInt(l.qty)||1,brand:"",imageUrl:"",
     }));
-    if(!cust.name.trim()){toast.error("Customer name is required");return;}
+    const custName = cust.name.trim() || (walkin ? "Walk-in" : "");
+    if(!custName){toast.error("Customer name is required");return;}
     if(!items.length){toast.error("Add at least one item with a name and price");return;}
     setPlacing(true);
     try{
       const base:any={
-        customer_name:cust.name.trim(),facebook_name:cust.fbName.trim()||null,customer_email:cust.email.trim(),
-        contact_number:cust.contact.trim(),shipping_address:cust.address.trim(),
-        region:cust.region.trim(),city:cust.city.trim(),notes:cust.notes.trim(),
-        items,subtotal,shipping_fee:fee,discount_amount:disc,total,
-        payment_method:pm,source:"manual",
+        customer_name:custName,facebook_name:cust.fbName.trim()||null,customer_email:cust.email.trim(),
+        contact_number:cust.contact.trim(),shipping_address:walkin?"":cust.address.trim(),
+        region:walkin?"":cust.region.trim(),city:walkin?"":cust.city.trim(),notes:cust.notes.trim(),
+        items,subtotal,shipping_fee:walkin?0:fee,discount_amount:disc,total:walkin?Math.max(0,subtotal-disc):total,
+        payment_method:pm,source:walkin?"walkin":"manual",
       };
       if(prefill){
         // Convert the order-form request — server does the atomic claim, order
@@ -893,20 +896,28 @@ function CreateOrderModal({inventory,costMap,onClose,onPlaced,prefill,initialLin
               {pm==="PRE-ORDER"&&<span className="font-black text-orange-700">PRE-ORDER: awaiting full payment · zero points · no stock deduction.</span>}
             </div>
           )}
+          {!prefill&&(
+            <div className="flex gap-1 bg-gray-100 rounded-xl p-1 w-max">
+              <button type="button" onClick={()=>{setChannel("manual");setPm("cod");setShipFee("");}}
+                className={`px-4 py-2 rounded-lg text-xs font-extrabold transition ${!walkin?"bg-[#0d2430] text-white shadow":"text-gray-500"}`}>FB / Phone</button>
+              <button type="button" onClick={()=>{setChannel("walkin");setPm("cash");setShipFee("0");}}
+                className={`px-4 py-2 rounded-lg text-xs font-extrabold transition ${walkin?"bg-[#7c3aed] text-white shadow":"text-gray-500"}`}>Walk-in</button>
+            </div>
+          )}
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-            <input className={inp} placeholder="Customer name *" value={cust.name} onChange={e=>setCust({...cust,name:e.target.value})}/>
+            <input className={inp} placeholder={walkin?"Customer name (optional)":"Customer name *"} value={cust.name} onChange={e=>setCust({...cust,name:e.target.value})}/>
             <input className={inp} placeholder="Facebook name" value={cust.fbName} onChange={e=>setCust({...cust,fbName:e.target.value})}/>
             <input className={inp} placeholder="Contact number" value={cust.contact} onChange={e=>setCust({...cust,contact:e.target.value})}/>
             <input className={inp} placeholder="Email (optional)" value={cust.email} onChange={e=>setCust({...cust,email:e.target.value})}/>
-            <input className={`${inp} col-span-2`} placeholder="Delivery address" value={cust.address} onChange={e=>setCust({...cust,address:e.target.value})}/>
+            {!walkin&&<input className={`${inp} col-span-2`} placeholder="Delivery address" value={cust.address} onChange={e=>setCust({...cust,address:e.target.value})}/>}
             <select className={inp} value={pm} onChange={e=>setPm(e.target.value)}>
               {prefill
                 ? GAS_MOPS.map(m=><option key={m} value={m}>{m}{m==="PRE-ORDER"?" — full payment required":""}</option>)
-                : <><option value="cod">COD</option><option value="gcash">GCash</option><option value="maya">Maya</option>
+                : <><option value="cash">Cash</option><option value="cod">COD</option><option value="gcash">GCash</option><option value="maya">Maya</option>
                   <option value="bdo">BDO</option><option value="bpi">BPI</option><option value="bank">Bank Transfer</option></>}
             </select>
-            <input className={inp} placeholder="Region" value={cust.region} onChange={e=>setCust({...cust,region:e.target.value})}/>
-            <input className={inp} placeholder="City" value={cust.city} onChange={e=>setCust({...cust,city:e.target.value})}/>
+            {!walkin&&<input className={inp} placeholder="Region" value={cust.region} onChange={e=>setCust({...cust,region:e.target.value})}/>}
+            {!walkin&&<input className={inp} placeholder="City" value={cust.city} onChange={e=>setCust({...cust,city:e.target.value})}/>}
             <input className={inp} placeholder="Notes / special request" value={cust.notes} onChange={e=>setCust({...cust,notes:e.target.value})}/>
           </div>
 
@@ -939,7 +950,7 @@ function CreateOrderModal({inventory,costMap,onClose,onPlaced,prefill,initialLin
           <div className="flex items-center justify-between border-t border-gray-100 pt-4 flex-wrap gap-3">
             <div className="flex items-center gap-2 text-sm flex-wrap">
               <span className="text-gray-500">Shipping ₱</span>
-              <input className={inp} style={{width:96,flex:"0 0 auto"}} placeholder="0" inputMode="decimal" value={shipFee} onChange={e=>setShipFee(e.target.value)}/>
+              <input className={`${inp} ${walkin?"bg-gray-100 text-gray-400":""}`} style={{width:96,flex:"0 0 auto"}} placeholder="0" inputMode="decimal" value={walkin?"0":shipFee} onChange={e=>setShipFee(e.target.value)} disabled={walkin} title={walkin?"No shipping on walk-in sales":undefined}/>
               <span className="text-gray-500">Discount ₱</span>
               <input className={inp} style={{width:96,flex:"0 0 auto"}} placeholder="0" inputMode="decimal" value={discount} onChange={e=>setDiscount(e.target.value)}/>
             </div>
@@ -954,14 +965,16 @@ function CreateOrderModal({inventory,costMap,onClose,onPlaced,prefill,initialLin
             </button>
           )}
           <button onClick={place} disabled={placing}
-            className="w-full bg-[#0d2430] text-white py-3.5 text-sm font-bold rounded-xl hover:bg-[#122d3a] disabled:opacity-50">
-            {placing?(prefill?"Converting…":"Placing order…")
+            className={`w-full text-white py-3.5 text-sm font-bold rounded-xl disabled:opacity-50 ${walkin?"bg-[#7c3aed] hover:bg-[#6d28d9]":"bg-[#0d2430] hover:bg-[#122d3a]"}`}>
+            {placing?(prefill?"Converting…":walkin?"Recording sale…":"Placing order…")
               :prefill?(pm==="PRE-ORDER"?`Convert ${prefill.requestRef} → PRE-ORDER (no stock, no points, awaiting payment)`:`Convert ${prefill.requestRef} → Order (deduct stock & mirror to Sheet)`)
-              :"Place Order — deduct stock & mirror to Google Sheet"}
+              :walkin?"Record Walk-in Sale — deduct stock & mark Paid"
+              :"Place Order — deduct stock"}
           </button>
           <p className="text-[10px] text-gray-400 text-center">{prefill
             ?"Conversion is duplicate-protected: this request can only ever become one order. Generate & send the invoice from the Orders tab after reviewing."
-            :"Atomic: stock is reserved instantly, the order mirrors to the ORDER sheet, and you can generate the invoice from the Orders tab."}</p>
+            :walkin?"Walk-in: stock deducts instantly, saved Paid + handed over, tagged Walk-in. Generate a receipt from the Orders tab if the customer wants one."
+            :"Atomic: stock is reserved instantly, and you can generate the invoice from the Orders tab."}</p>
         </div>
       </div>
     </div>
@@ -1938,7 +1951,7 @@ export default function AdminDashboard() {
     }),
     [sbProducts, productCategory, search]);
 
-  const [channelFilter,setChannelFilter]=useState<"all"|"website"|"sheet_import">("website");
+  const [channelFilter,setChannelFilter]=useState<"all"|"website"|"sheet_import"|"walkin">("website");
   const [orderSearch,setOrderSearch]=useState("");
   const [ordersShown,setOrdersShown]=useState(25);
   // Orders 2.0 dashboard layout (table + side panel)
@@ -2579,7 +2592,7 @@ export default function AdminDashboard() {
     const ev:any[]=[];
     sbOrders.slice(0,40).forEach(o=>{
       ev.push({t:+new Date(o.created_at),icon:"🛒",text:`New order ${o.order_number}`,
-        sub:`${o.source==="sheet_import"?"FB Form":o.source==="manual"?"Manual":"Website"} · ${fmt(o.total)}`});
+        sub:`${o.source==="sheet_import"?"FB Form":o.source==="manual"?"Manual":o.source==="walkin"?"Walk-in":"Website"} · ${fmt(o.total)}`});
       if(o.payment_status==="submitted")ev.push({t:+new Date(o.updated_at||o.created_at),icon:"💳",text:`Payment proof — ${o.order_number}`,sub:"awaiting verification"});
       if(o.status==="shipped"&&o.tracking_reference)ev.push({t:+new Date(o.updated_at||o.created_at),icon:"🚚",text:`${o.order_number} shipped`,sub:[o.courier,o.tracking_reference].filter(Boolean).join(" · ")});
     });
@@ -3258,7 +3271,7 @@ export default function AdminDashboard() {
                       {sbOrders.slice(0,6).map(o=>(
                         <tr key={o.id} className="hover:bg-gray-50/50 cursor-pointer" onClick={()=>setSection("orders")}>
                           <td className="py-2.5 font-bold text-[#0d2430] text-xs">{o.order_number}</td>
-                          <td><span className="text-[10px] font-bold">{(o.source||"website")==="sheet_import"?"📋 FB Form":(o.source==="manual"?"✍️ Manual":"🌐 Website")}</span></td>
+                          <td><span className="text-[10px] font-bold">{(o.source||"website")==="sheet_import"?"📋 FB Form":o.source==="manual"?"✍️ Manual":o.source==="walkin"?"🛍️ Walk-in":"🌐 Website"}</span></td>
                           <td className="text-xs text-gray-500">{o.customer_name}</td>
                           <td className="text-right font-black text-[#0d2430] text-xs">{fmt(o.total)}</td>
                           <td className="text-right"><span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${STATUS_COLOR[o.status]||"bg-gray-100 text-gray-600"}`}>{o.status}</span></td>
@@ -3721,7 +3734,7 @@ export default function AdminDashboard() {
                   {orderSearch&&<button onClick={()=>setOrderSearch("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm font-bold">✕</button>}
                 </div>
                 <div className="flex items-center rounded-lg border border-gray-200 bg-white overflow-hidden">
-                  {([["website",`🌐 Website ${srcCnt("website")}`],["sheet_import",`📋 FB / Order Form ${srcCnt("sheet_import")}`]] as const).map(([v,l])=>(
+                  {([["website",`🌐 Website ${srcCnt("website")}`],["sheet_import",`📋 FB / Order Form ${srcCnt("sheet_import")}`],["walkin",`🛍️ Walk-in ${srcCnt("walkin")}`]] as const).map(([v,l])=>(
                     <button key={v} onClick={()=>setChannelFilter(v)}
                       className={`px-3 py-2 text-[11px] font-bold ${channelFilter===v?"bg-[#0d2430] text-white":"text-gray-500 hover:bg-gray-50"}`}>{l}</button>
                   ))}
@@ -3910,7 +3923,7 @@ export default function AdminDashboard() {
                       <div className="mb-3 -mt-1">
                         <span title={orderFormRefs[sel.order_number]||undefined}
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${(sel.source||"website")==="website"?"bg-blue-100 text-blue-700":"bg-amber-100 text-amber-700"}`}>
-                          {orderFormRefs[sel.order_number]?"🧾 Order Link":(sel.source||"website")==="website"?"🌐 Website":sel.source==="manual"?"✍️ Manual":"📋 FB Form"}
+                          {orderFormRefs[sel.order_number]?"🧾 Order Link":(sel.source||"website")==="website"?"🌐 Website":sel.source==="manual"?"✍️ Manual":sel.source==="walkin"?"🛍️ Walk-in":"📋 FB Form"}
                         </span>
                         {orderFormRefs[sel.order_number]&&<span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 ml-1.5 font-mono">{orderFormRefs[sel.order_number]}</span>}
                         {sel.promo_code&&<span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-700 ml-1.5">🏷 {sel.promo_code}</span>}
