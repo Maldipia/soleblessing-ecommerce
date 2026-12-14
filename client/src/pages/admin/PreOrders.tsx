@@ -154,10 +154,11 @@ export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: stri
               </div>
               {/* lines */}
               <div className="overflow-x-auto">
-                <table className="w-full text-sm" style={{ minWidth: 640 }}>
+                <table className="w-full text-sm" style={{ minWidth: 740 }}>
                   <thead>
                     <tr className="text-[9.5px] uppercase tracking-wide text-gray-400 font-extrabold">
                       <th className="text-left px-4 py-2">SKU</th>
+                      <th className="text-left px-2 py-2">Model</th>
                       <th className="text-left px-2 py-2">Size</th>
                       <th className="text-right px-2 py-2">Qty</th>
                       <th className="text-right px-2 py-2">Paid</th>
@@ -173,7 +174,8 @@ export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: stri
                       const lineNet = (l.supplier || 0) > 0 ? l.paid - (l.supplier || 0) : null;
                       return (
                         <tr key={l.idx} className="border-t border-gray-100">
-                          <td className="px-4 py-2 font-mono text-[11px] text-gray-500">{l.sku || <span className="text-gray-300">—</span>}<div className="text-[10px] text-gray-400 font-sans not-italic">{l.name}</div></td>
+                          <td className="px-4 py-2 font-mono text-[11px] text-gray-500">{l.sku || <span className="text-gray-300">— soon</span>}</td>
+                          <td className="px-2 py-2 text-xs font-semibold text-[#0d2430]">{l.name || <span className="text-gray-300 font-normal">—</span>}</td>
                           <td className="px-2 py-2 font-mono text-xs">{l.size || "—"}</td>
                           <td className="px-2 py-2 text-right">{l.qty}</td>
                           <td className="px-2 py-2 text-right font-bold">{peso(l.paid)}</td>
@@ -196,7 +198,7 @@ export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: stri
                   </tbody>
                   <tfoot>
                     <tr className="border-t-2 border-gray-200 bg-gray-50/70 text-xs font-extrabold">
-                      <td className="px-4 py-2" colSpan={3}>Order net · Paid − Supplier − Shipping {peso(o.shipping)}</td>
+                      <td className="px-4 py-2" colSpan={4}>Order net · Paid − Supplier − Shipping {peso(o.shipping)}</td>
                       <td className="px-2 py-2 text-right">{peso(paidSum)}</td>
                       <td className="px-2 py-2 text-right">{anyCost ? peso(supSum) : "—"}</td>
                       <td className={`px-4 py-2 text-right font-black ${!anyCost ? "text-gray-300" : net >= 0 ? "text-green-600" : "text-red-600"}`}>
