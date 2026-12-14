@@ -2660,7 +2660,7 @@ export default function AdminDashboard() {
   const missingCost=useMemo(()=>reportLines.filter(l=>!(l.cost&&l.cost>0)).sort((a,b)=>+new Date(b.created)-+new Date(a.created)),[reportLines]);
   const [costDraft,setCostDraft]=useState<Record<string,string>>({});
   const [missingShown,setMissingShown]=useState(20);
-  // ── Fill Costs tab: one line per MODEL (grouped by name), aligned grid ──
+  // ── Fill Costs tab: one line per MODEL + SIZE (so each size gets its own cost) ──
   const [repTab,setRepTab]=useState<"overview"|"ledger"|"costs">("overview");
   const [ledgerSearch,setLedgerSearch]=useState("");
   const [ledgerMonth,setLedgerMonth]=useState("");
@@ -2695,7 +2695,7 @@ export default function AdminDashboard() {
     missingCost.forEach(l=>{
       if(costMonth&&l.month!==costMonth)return;
       if(q&&!(`${l.name} ${l.code} ${l.order}`.toLowerCase().includes(q)))return;
-      const key=(l.name||"(no name)").toUpperCase().trim();
+      const key=((l.name||"(no name)")+" | "+(l.size||"—")).toUpperCase().trim();
       const g=m.get(key)||{key,name:l.name||"(no name)",lines:[] as any[],codes:new Set<string>(),sizes:[] as string[],orders:[] as string[],prices:[] as number[],newest:l.created};
       g.lines.push(l);
       if(l.code)g.codes.add(l.code.toUpperCase());
@@ -5264,7 +5264,7 @@ export default function AdminDashboard() {
                   </div>
                 )}
               </div>
-              <p className="text-[10px] text-gray-400">Enter = save, then the cursor moves to the next line. One line per model — many pairs share one cost via "Save all". Costs pre-fill from your inventory records when the item code already has one — still editable before saving.</p>
+              <p className="text-[10px] text-gray-400">Enter = save, then the cursor moves to the next line. One line per model + size — if the same size sits in several orders, "Save all" costs them together. Costs pre-fill from your inventory records when the item code already has one — still editable before saving.</p>
               </>)}
             </div>
           )}
