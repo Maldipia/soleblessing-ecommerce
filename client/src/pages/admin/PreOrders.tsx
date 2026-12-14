@@ -163,11 +163,14 @@ export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: stri
                       {aged ? "⚠ " : ""}{days}d{aged ? " · not shipped" : ""}
                     </span>
                   </div>
-                  {o.stage === "awaiting_balance"
-                    ? <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-red-50 text-red-600">Awaiting Balance</span>
-                    : paidFull
-                      ? <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-green-50 text-green-600">Paid in full</span>
-                      : <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-600">{shipped ? (o.stage === "delivered" ? "Delivered" : "Shipped") : "Awaiting Stock"}</span>}
+                  <div className="flex flex-col items-end gap-1">
+                    {o.stage === "awaiting_balance"
+                      ? <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-red-50 text-red-600">Awaiting Balance</span>
+                      : paidFull
+                        ? <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-green-50 text-green-600">Paid in full</span>
+                        : <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-600">{shipped ? (o.stage === "delivered" ? "Delivered" : "Shipped") : "Awaiting Stock"}</span>}
+                    {o.fb_name && <span className="text-[11px] text-gray-500 font-semibold">FB: {o.fb_name}</span>}
+                  </div>
                 </div>
                 <div className="font-extrabold text-[#0d2430] text-[15px] mt-1.5">{o.recipient || "—"}</div>
                 <div className="text-[12.5px] text-gray-600 leading-snug">{addr || "No address"}</div>
