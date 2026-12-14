@@ -880,7 +880,7 @@ function CreateOrderModal({inventory,costMap,onClose,onPlaced,prefill,initialLin
       }
       const orderData:any={order_number:`SB-${String(Math.floor(1e9+Math.random()*9e9))}`,...base};
       const r=await fetch("/api/place-order",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({orderData})});
+        body:JSON.stringify({...adminCred(),orderData})});
       const out=await r.json().catch(()=>({} as any));
       if(r.status===409&&out.error==="out_of_stock") throw new Error(`Out of stock: ${out.item_code} was just sold`);
       if(!r.ok) throw new Error(out.error||"Order failed");

@@ -174,7 +174,8 @@ export default async function handler(req, res) {
       const host = req.headers['x-forwarded-host'] || req.headers.host;
       const r = await fetch(`https://${host}/api/place-order`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderData }),
+        // server-to-server: prove this order comes from an authenticated admin
+        body: JSON.stringify({ password: process.env.ADMIN_PASSWORD || '', orderData }),
       });
       const out = await r.json().catch(() => ({}));
       if (!r.ok || !out.order) {

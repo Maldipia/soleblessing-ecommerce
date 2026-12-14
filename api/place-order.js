@@ -1,6 +1,6 @@
 // Public checkout endpoint — atomic order placement via Postgres RPC:
 // stock decrement + order insert + promo usage + loyalty points in ONE transaction.
-import { cors, logOrderEvent } from '../server/auth.js';
+import { cors, logOrderEvent, guardedVerify } from '../server/auth.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://akualfrqzaierqsfcnkp.supabase.co';
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -19,6 +19,25 @@ export default async function handler(req, res) {
   if (!orderData || !orderData.order_number || !orderData.customer_name)
     return res.status(400).json({ error: 'invalid order' });
   delete orderData.id;
+
+  // ── SECURITY (2026-12-14): never trust money fields from a browser ──────────
+  // Only a logged-in admin (owner / staff — Create Order, Walk-in, Scan Station,
+  // prepare-order) may set source manual/walkin, custom shipping or a discount.
+  // A public checkout gets shipping computed HERE from settings + inventory and
+  // no client discount; every item must be a priced inventory item.
+  const hasCred = !!(body.token || body.password);
+  const cred = hasCred ? await guardedVerify(req, { password: body.password, token: body.token }, 'place-order') : null;
+  if (hasCred && !cred) return res.status(401).json({ error: 'unauthorized' });
+  let serverPromo = promo || null;
+  if (!cred) {
+    try {
+      const fixed = await secureWebsiteOrder(orderData);
+      if (fixed.error) return res.status(fixed.status || 400).json({ error: fixed.error, item_code: fixed.item_code });
+    } catch (e) {
+      return res.status(503).json({ error: 'checkout temporarily unavailable — please try again' });
+    }
+    serverPromo = null;
+  }
 
   try {
     // P1: duplicate-checkout protection. A double-click or network retry sends
@@ -46,12 +65,14 @@ export default async function handler(req, res) {
 
     const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/sb_place_order`, {
       method: 'POST', headers: H,
-      body: JSON.stringify({ order_data: orderData, promo: promo || null }),
+      body: JSON.stringify({ order_data: orderData, promo: serverPromo }),
     });
     const text = await r.text();
     if (!r.ok) {
       const m = text.match(/OUT_OF_STOCK:([^"\\]+)/);
       if (m) return res.status(409).json({ error: 'out_of_stock', item_code: m[1] });
+      if (/PROMO_INVALID/.test(text)) return res.status(400).json({ error: 'That promo code is invalid, expired, used up, or below its minimum order.' });
+      if (/UNPRICED_ITEM/.test(text)) return res.status(409).json({ error: 'item not available online' });
       return res.status(r.status).json({ error: text });
     }
     const order = JSON.parse(text || 'null');
@@ -100,4 +121,43 @@ export default async function handler(req, res) {
   } catch (e) {
     return res.status(500).json({ error: String(e) });
   }
+}
+
+
+// Rebuild the money fields of a PUBLIC checkout from server data.
+async function secureWebsiteOrder(orderData) {
+  orderData.source = 'website';
+  const items = Array.isArray(orderData.items) ? orderData.items : [];
+  if (!items.length) return { error: 'empty cart', status: 400 };
+  const norm = (c) => String(c || '').toUpperCase().replace(/\s+/g, '');
+  const codes = [...new Set(items.map((i) => norm(i && i.id)))];
+  if (codes.some((c) => !c || c === 'PO')) return { error: 'item not available online', status: 409 };
+  const list = codes.map((c) => `"${c.replace(/"/g, '')}"`).join(',');
+  const [invR, setR] = await Promise.all([
+    fetch(`${SUPABASE_URL}/rest/v1/sb_inventory?item_code=in.(${encodeURIComponent(list)})&select=item_code,category,selling_price,srp`, { headers: H }),
+    fetch(`${SUPABASE_URL}/rest/v1/sb_settings?key=eq.shipping&select=value`, { headers: H }),
+  ]);
+  if (!invR.ok || !setR.ok) throw new Error('lookup failed');
+  const inv = new Map((await invR.json()).map((r) => [norm(r.item_code), r]));
+  for (const c of codes) {
+    const r = inv.get(c);
+    if (!r || !(Number(r.selling_price) > 0 || Number(r.srp) > 0)) return { error: 'item not available online', status: 409, item_code: c };
+  }
+  const [row] = await setR.json();
+  let cfg = {}; try { cfg = typeof row?.value === 'string' ? JSON.parse(row.value) : (row?.value || {}); } catch {}
+  const num = (v, d) => (Number(v) > 0 ? Number(v) : d);
+  let pairs = 0, apparel = 0;
+  for (const it of items) {
+    const q = Math.max(1, parseInt(it.qty, 10) || 1);
+    const c = norm(it.id);
+    const cat = String(inv.get(c)?.category || '').toLowerCase();
+    if (cat === 'apparel' || /^AP\d/i.test(c)) apparel += q; else pairs += q;
+  }
+  orderData.shipping_fee = num(cfg.per_item, 25000) * pairs
+    + (apparel > 0 ? num(cfg.apparel_first, 15000) + num(cfg.apparel_addl, 10000) * (apparel - 1) : 0);
+  // a voucher code may pass through; the database validates it and computes the
+  // discount itself — the browser's discount amount is always discarded
+  orderData.discount_amount = 0;
+  if (orderData.promo_code != null) orderData.promo_code = String(orderData.promo_code).trim().toUpperCase().slice(0, 40);
+  return {};
 }
