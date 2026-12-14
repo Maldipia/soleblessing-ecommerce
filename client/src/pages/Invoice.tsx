@@ -209,10 +209,10 @@ export default function Invoice() {
                 {(() => { const paid = order.payments_total || items.reduce((s: number, i: any) => s + (i.paid || 0), 0);
                   return paid > 0 ? (<>
                     <div className="flex justify-end gap-10 text-[13px] font-black text-[#1a7f4e] pt-2.5">
-                      <span>Total Paid (Layaway)</span><span className="w-28 text-right">{fmt(paid)}</span>
+                      <span>{preorder ? "Deposit Paid" : "Total Paid (Layaway)"}</span><span className="w-28 text-right">{fmt(paid)}</span>
                     </div>
                     <div className="flex justify-end gap-10 text-[13.5px] font-black text-[#dc2626] py-1">
-                      <span>Remaining Balance</span><span className="w-28 text-right">{fmt(Math.max(0, (order.total || 0) - paid))}</span>
+                      <span>{preorder ? "Balance Due Now" : "Remaining Balance"}</span><span className="w-28 text-right">{fmt(Math.max(0, (order.total || 0) - paid))}</span>
                     </div>
                   </>) : null; })()}
               </div>
