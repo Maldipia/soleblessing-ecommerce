@@ -96,7 +96,7 @@ export default async function handler(req, res) {
       }
     }
     // P1 audit trail: order creation entry
-    logOrderEvent({ order_number: order.order_number, actor: 'customer', action: 'create',
+    logOrderEvent({ order_number: order.order_number, actor: cred ? (cred.kind === 'owner' ? 'OWNER' : cred.staff.id) : 'customer', action: 'create',
       new_value: { total: order.total, items: (order.items || []).length, payment_method: order.payment_method, source: order.source || 'website' } });
 
     // Analytics: trusted server-side purchase event (anonymous ids from the client;
