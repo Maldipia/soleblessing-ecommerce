@@ -9,7 +9,7 @@ import { sbAdmin } from "../../lib/supabaseAdmin";
 const peso = (c: number) => "₱" + Math.round(c / 100).toLocaleString("en-PH");
 
 type Line = { idx: number; sku: string | null; sku_saved: boolean; name: string; size: string; qty: number; paid: number; supplier: number | null; supplier_saved: boolean };
-type Order = { order_number: string; recipient: string; address: string; phone: string; payment_status: string; status: string; stage: string; shipping: number; total: number; created_at: string; lines: Line[] };
+type Order = { order_number: string; recipient: string; fb_name?: string; address: string; phone: string; payment_status: string; status: string; stage: string; shipping: number; total: number; created_at: string; lines: Line[] };
 
 const STAGES = [
   { id: "all", label: "All" },
@@ -90,6 +90,7 @@ export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: stri
     return orders.filter(o => (stage === "all" || o.stage === stage) && (!t
       || o.order_number.toLowerCase().includes(t)
       || (o.recipient || "").toLowerCase().includes(t)
+      || (o.fb_name || "").toLowerCase().includes(t)
       || (o.address || "").toLowerCase().includes(t)
       || (o.phone || "").includes(t)
       || o.lines.some(l => (l.sku || "").toLowerCase().includes(t) || (l.size || "").toLowerCase().includes(t) || (l.name || "").toLowerCase().includes(t))));
@@ -116,7 +117,7 @@ export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: stri
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
         <input className="w-full border border-gray-200 rounded-xl pl-9 pr-9 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C]"
-          placeholder="Search order no, name, address, SKU or size…" value={q} onChange={e => setQ(e.target.value)} />
+          placeholder="Search order no, name, FB name, address, SKU or size…" value={q} onChange={e => setQ(e.target.value)} />
         {q && <button onClick={() => setQ("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-bold">✕</button>}
       </div>
 
