@@ -401,6 +401,8 @@ function Donut({segs}:{segs:{label:string;value:number;color:string}[]}){
 type OrderLine = {code:string;name:string;sku:string;size:string;price:string;qty:string;cost:number|null;found:boolean};
 const BLANK_LINE: OrderLine = {code:"",name:"",sku:"",size:"",price:"",qty:"1",cost:null,found:false};
 const GAS_MOPS = ["STRAIGHT PAYMENT","COD","COP","LAY AWAY","WALK-IN","PRE-ORDER"] as const;
+// Options for the inline MOP dropdown in the Orders list (edit an order's mode of payment).
+const MOP_OPTIONS = ["STRAIGHT PAYMENT","COD","GCASH","MAYA","BDO","BPI","BANK","CASH","COP","LAY AWAY","WALK-IN","PRE-ORDER"] as const;
 
 // ── Customers tab — profiles derived live from sb_orders (grouped by phone),
 // merged with manually added people + notes in sb_customers. No mock data. ──
@@ -2739,6 +2741,16 @@ export default function AdminDashboard() {
     setOrderSearch(orderNo);setOrderFilter("all");setChannelFilter("all" as any);setMopFilter("all");
     setSection("orders");
   };
+  // Inline MOP edit from the Orders list — e.g. mark an order PRE-ORDER so it shows in Pre-Order Status.
+  const updateMop=async(o:any,value:string)=>{
+    const v=String(value||"").trim();
+    if(!v||v===String(o.payment_method||"").trim())return;
+    setSbOrders(os=>os.map(x=>x.id===o.id?{...x,payment_method:v}:x));
+    try{
+      await sb.update("sb_orders",`id=eq.${o.id}`,{payment_method:v,updated_at:new Date().toISOString()});
+      toast.success(`MOP → ${v} · ${o.order_number}`);
+    }catch{ toast.error("Couldn't update MOP"); loadOrders(); }
+  };
   const [refundOpen,setRefundOpen]=useState<string|null>(null);
   const markRefunded=async(l:any)=>{
     if(!confirm(`Mark as REFUNDED?\n\n${l.name} · ${l.size||"—"}\n${l.order} · sold ${fmt(l.price)}\n\nTatanggalin ito sa sales, profit, at Fill Costs.`))return;
@@ -3852,15 +3864,20 @@ export default function AdminDashboard() {
                               <div className="font-bold text-[#0d2430] whitespace-nowrap max-w-[130px] truncate">{o.customer_name}</div>
                               <div className="text-[10px] text-gray-400 whitespace-nowrap">{o.contact_number}</div>
                             </td>
-                            <td className="px-1.5 py-2.5">
+                            <td className="px-1.5 py-2.5" onClick={e=>e.stopPropagation()}>
                               {(()=>{
-                                // Show the customer's chosen MOP verbatim — never inferred or re-labeled.
+                                // Inline-editable MOP dropdown. Color by bucket (matches the MOP tabs).
                                 const raw=String(o.payment_method||"").trim();
-                                if(!raw)return <span className="text-gray-300">—</span>;
-                                // Color by bucket (matches the MOP tabs); the TEXT stays verbatim.
+                                const cur=raw.toUpperCase();
                                 const b=mopOf(o);
                                 const cls=b==="cod"?"border-sky-300 bg-sky-50 text-sky-700":b==="straight"?"border-emerald-300 bg-emerald-50 text-emerald-700":"border-violet-300 bg-violet-50 text-violet-700";
-                                return <span className={`text-[10px] font-bold border px-2 py-0.5 rounded-full whitespace-nowrap uppercase ${cls}`}>{raw.replace(/_/g," ")}</span>;})()}
+                                const opts=Array.from(new Set([cur,...MOP_OPTIONS].filter(Boolean)));
+                                return (
+                                  <select value={cur} onChange={e=>updateMop(o,e.target.value)} title="Change mode of payment"
+                                    className={`text-[10px] font-bold border px-2 py-0.5 rounded-full uppercase cursor-pointer appearance-none ${raw?cls:"border-gray-200 bg-white text-gray-400"}`}>
+                                    {!raw&&<option value="">—</option>}
+                                    {opts.map(m=><option key={m} value={m}>{m}</option>)}
+                                  </select>);})()}
                             </td>
                             <td className="px-1.5 py-2.5">{payBadge(o)}</td>
                             <td className="px-1.5 py-2.5">
