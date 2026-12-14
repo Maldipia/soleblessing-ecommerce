@@ -75,6 +75,24 @@ export const sbAdmin = {
     if (!res.ok) throw new Error(await res.text());
     return res.json();
   },
+  // Pre-order worksheet (owner/manager): every PRE-ORDER by size line.
+  async preorders() {
+    const res = await fetch('/api/admin', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...adminCred(), op: 'preorders' }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  },
+  // Save one pre-order line's supplier price (centavos).
+  async setPreorderCost(order_number: string, line: number, supplier: number) {
+    const res = await fetch('/api/admin', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...adminCred(), op: 'preorder_cost', order_number, line, supplier }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  },
   // Duplicate-payment detection + color-swap resolution.
   async dupCheck(order_number: string) {
     const res = await fetch('/api/admin', {

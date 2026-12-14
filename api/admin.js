@@ -179,6 +179,39 @@ export default async function handler(req, res) {
     }
   }
 
+  // Pre-order worksheet — every PRE-ORDER expanded to one line per size, with the
+  // owner-entered supplier price and computed stage. Owner/manager only.
+  if (op === 'preorders') {
+    if (staff && staff.role !== 'manager') return res.status(403).json({ error: 'not allowed' });
+    const H = H_SVC();
+    try {
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/sb_preorders`, { method: 'POST', headers: H, body: '{}' });
+      const out = await r.json().catch(() => null);
+      if (!r.ok) return res.status(502).json({ error: 'preorders failed' });
+      return res.status(200).json({ orders: out || [] });
+    } catch { return res.status(500).json({ error: 'preorders failed' }); }
+  }
+
+  // Save one pre-order line's supplier price. Owner/manager only.
+  if (op === 'preorder_cost') {
+    if (staff && staff.role !== 'manager') return res.status(403).json({ error: 'not allowed' });
+    const ordNo = String(body.order_number || '').trim();
+    const line = parseInt(body.line, 10);
+    const supplier = Math.max(0, Math.round(Number(body.supplier)));
+    if (!ordNo || !Number.isFinite(line) || line < 1 || !Number.isFinite(supplier)) {
+      return res.status(400).json({ error: 'bad input' });
+    }
+    const H = H_SVC();
+    try {
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/sb_set_preorder_cost`, {
+        method: 'POST', headers: H,
+        body: JSON.stringify({ p_order: ordNo, p_line: line, p_supplier: supplier }),
+      });
+      if (!r.ok) return res.status(502).json({ error: 'save failed' });
+      return res.status(200).json({ ok: true });
+    } catch { return res.status(500).json({ error: 'save failed' }); }
+  }
+
   // Duplicate-payment check — any signed-in admin (verifying payment is core work).
   // Lazily fingerprints the proof (sha256) so even blank-reference re-uploads are
   // caught, then returns other orders that look like the same payment.

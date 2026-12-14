@@ -40,19 +40,20 @@ import {
   Search, RefreshCw, AlertTriangle, TrendingUp, Plus,
   Edit2, Trash2, X, Save, Eye, Settings, Tag,
   Download, QrCode, Copy, Database, History, Truck, DollarSign, CheckCircle, Users,
-  ScanLine, Ticket, Sparkles, Share2,
+  ScanLine, Ticket, Sparkles, Share2, ClipboardList,
 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import AdminSettings from "./Settings";
 import AdminVisitors from "./Visitors";
 import AdminDemand from "./Demand";
+import PreOrders from "./PreOrders";
 import { useInventory, refreshInventory } from "@/hooks/useInventory";
 import AdminPromos, { OnSaleNow } from "./Promos";
 import ShoeCleanerCampaign from "./ShoeCleanerCampaign";
 import ScanStation from "./ScanStation";
 
-type Section = "scan"|"overview"|"products"|"apparel"|"orders"|"customers"|"intake"|"reports"|"promos"|"flash"|"campaign"|"social"|"settings"|"analytics"|"demand"|"system";
+type Section = "scan"|"overview"|"products"|"apparel"|"orders"|"preorders"|"customers"|"intake"|"reports"|"promos"|"flash"|"campaign"|"social"|"settings"|"analytics"|"demand"|"system";
 
 const ADMIN_KEY = "sb_admin_v1";
 const fmt = (c: number) => `₱${(c/100).toLocaleString("en-PH")}`;
@@ -3016,6 +3017,7 @@ export default function AdminDashboard() {
     {id:"analytics" as Section, icon:BarChart3,       label:"Analytics",             group:"Overview"},
     {id:"demand"    as Section, icon:TrendingUp,      label:"Demand",                group:"Overview"},
     {id:"orders"    as Section, icon:ShoppingCart,    label:"Orders",                group:"Sales & Orders"},
+    {id:"preorders" as Section, icon:ClipboardList,   label:"Pre-Order Status",      group:"Sales & Orders"},
     {id:"scan"      as Section, icon:ScanLine,        label:"Scan Station",          group:"Sales & Orders"},
     {id:"customers" as Section, icon:Users,           label:"Customers",             group:"Sales & Orders"},
     {id:"reports"   as Section, icon:DollarSign,      label:"Sales & Reports",       group:"Sales & Orders"},
@@ -3151,7 +3153,7 @@ export default function AdminDashboard() {
             </div>
           ):(
           <h1 className="text-lg font-black text-[#0d2430] tracking-tight capitalize">
-            {section==="scan"?"Scan Station":section==="campaign"?"Shoe Cleaner Campaign":section==="promos"?"Vouchers & Promos":section==="reports"?"Sales & Reports":section==="intake"?"Latest Inventory":section==="analytics"?"Analytics":section==="system"?"System":section.charAt(0).toUpperCase()+section.slice(1)}
+            {section==="scan"?"Scan Station":section==="campaign"?"Shoe Cleaner Campaign":section==="promos"?"Vouchers & Promos":section==="reports"?"Sales & Reports":section==="intake"?"Latest Inventory":section==="analytics"?"Analytics":section==="preorders"?"Pre-Order Status":section==="system"?"System":section.charAt(0).toUpperCase()+section.slice(1)}
           </h1>
           )}
           <div className="flex items-center gap-3">
@@ -4345,6 +4347,7 @@ export default function AdminDashboard() {
           {/* ── ANALYTICS ── */}
           {section==="analytics"&&<AdminVisitors/>}
           {section==="demand"&&<AdminDemand/>}
+          {section==="preorders"&&<PreOrders onOpenOrder={openOrder}/>}
           {section==="analytics"&&(
             <div className="grid md:grid-cols-2 gap-6">
               <div className="bg-white border border-gray-100 rounded-xl p-6">
