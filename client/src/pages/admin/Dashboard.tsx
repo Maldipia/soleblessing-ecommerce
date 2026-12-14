@@ -1965,6 +1965,10 @@ export default function AdminDashboard() {
 
   const [channelFilter,setChannelFilter]=useState<"all"|"website"|"sheet_import"|"walkin">("website");
   const [orderSearch,setOrderSearch]=useState("");
+  // Debounced copy of the search term so typing doesn't re-filter 300+ orders
+  // (and re-render the whole admin) on every keystroke.
+  const [orderQ,setOrderQ]=useState("");
+  useEffect(()=>{const t=setTimeout(()=>setOrderQ(orderSearch),200);return ()=>clearTimeout(t);},[orderSearch]);
   const [ordersShown,setOrdersShown]=useState(25);
   // Orders 2.0 dashboard layout (table + side panel)
   const [selOrderId,setSelOrderId]=useState<string|null>(null);
@@ -1986,7 +1990,7 @@ export default function AdminDashboard() {
   },[selOrderId]);
   useEffect(()=>{setOrdersShown(25);},[orderFilter,channelFilter,orderSearch]);
   const filteredOrders = useMemo(()=>{
-    const q=orderSearch.trim().toLowerCase();
+    const q=orderQ.trim().toLowerCase();
     return sbOrders.filter(o=>{
       if(orderFilter!=="all"&&o.status!==orderFilter) return false;
       // While searching, look across ALL channels — a search must never
@@ -1999,7 +2003,7 @@ export default function AdminDashboard() {
         .filter(Boolean).join(" ").toLowerCase();
       return q.split(/\s+/).every(w=>hay.includes(w));
     });
-  },[sbOrders,orderFilter,channelFilter,orderSearch,mopFilter]);
+  },[sbOrders,orderFilter,channelFilter,orderQ,mopFilter]);
 
   const stats = useMemo(()=>{
     // Raw inventory items (each row = 1 unit in stock)
