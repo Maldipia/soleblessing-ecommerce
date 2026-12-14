@@ -217,7 +217,7 @@ export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: stri
                   </tbody>
                   <tfoot>
                     <tr className="border-t-2 border-gray-200 bg-gray-50/70 text-xs font-extrabold">
-                      <td className="px-4 py-2 text-right text-gray-500" colSpan={4}>Supplier owed →</td>
+                      <td className="px-4 py-2" colSpan={4}></td>
                       <td className="px-2 py-2 text-right">{anyCost ? peso(supSum) : "—"}</td>
                       <td className="px-2 py-2 text-right text-gray-400">{peso(paidSum)}</td>
                       <td className={`px-4 py-2 text-right font-black ${!anyCost ? "text-gray-300" : net >= 0 ? "text-green-600" : "text-red-600"}`}>
