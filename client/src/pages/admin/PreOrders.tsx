@@ -158,7 +158,9 @@ export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: stri
                       className={`font-mono text-xs font-extrabold hover:underline underline-offset-2 ${aged ? "text-red-600" : "text-[#C9A84C]"}`}>
                       {o.order_number} ↗
                     </button>
-                    {aged && <span className="text-[10px] font-extrabold text-red-600">⚠ {days}d · not shipped</span>}
+                    <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${aged ? "bg-red-50 text-red-600" : (!shipped && days >= 15) ? "bg-amber-50 text-amber-600" : "bg-gray-100 text-gray-500"}`}>
+                      {aged ? "⚠ " : ""}{days}d{aged ? " · not shipped" : ""}
+                    </span>
                   </div>
                   {o.stage === "awaiting_balance"
                     ? <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-red-50 text-red-600">Awaiting Balance</span>
