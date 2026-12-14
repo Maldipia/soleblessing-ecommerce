@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { sbAdmin } from "../../lib/supabaseAdmin";
 
-// Pre-Order Status worksheet — every PRE-ORDER by size line, with owner-entered
-// supplier price and auto Net. Reads/saves through /api/admin (service role).
+// Pre-Order Status worksheet — every PRE-ORDER by size line. The left/top of each
+// card (recipient, clean address, contact, SKU · Model · Size · Qty · Supplier) is
+// what Pia screenshots to her SUPPLIER; Paid / Net stay to the right.
 
 const peso = (c: number) => "₱" + Math.round(c / 100).toLocaleString("en-PH");
 
-type Line = { idx: number; sku: string | null; name: string; size: string; qty: number; paid: number; supplier: number | null; supplier_saved: boolean };
+type Line = { idx: number; sku: string | null; sku_saved: boolean; name: string; size: string; qty: number; paid: number; supplier: number | null; supplier_saved: boolean };
 type Order = { order_number: string; recipient: string; address: string; phone: string; payment_status: string; status: string; stage: string; shipping: number; total: number; created_at: string; lines: Line[] };
 
 const STAGES = [
@@ -18,14 +19,28 @@ const STAGES = [
   { id: "delivered", label: "Delivered", dot: "bg-green-500" },
 ];
 
+// Region/province noise to drop so addresses read cleanly in a screenshot.
+const REGIONS = new Set(["calabarzon", "mimaropa", "soccsksargen", "national capital region", "ncr", "central luzon", "ilocos region", "cagayan valley", "bicol region", "western visayas", "central visayas", "eastern visayas", "zamboanga peninsula", "northern mindanao", "davao region", "caraga", "cordillera administrative region", "car", "bangsamoro", "barmm", "region i", "region ii", "region iii", "region iv-a", "region iv-b", "region v", "region vi", "region vii", "region viii", "region ix", "region x", "region xi", "region xii", "region xiii"]);
+function compressAddr(raw: string) {
+  if (!raw) return "";
+  const parts = raw.replace(/\s*[—–]\s*/g, ", ").split(",").map(s => s.trim()).filter(Boolean);
+  const out: string[] = []; const seen = new Set<string>();
+  for (const p of parts) {
+    const low = p.toLowerCase();
+    if (REGIONS.has(low) || seen.has(low)) continue;
+    seen.add(low); out.push(p);
+  }
+  return out.join(", ");
+}
+
 export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: string) => void }) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [stage, setStage] = useState("all");
   const [q, setQ] = useState("");
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState<Record<string, boolean>>({});
+  const [supDraft, setSupDraft] = useState<Record<string, string>>({});
+  const [skuDraft, setSkuDraft] = useState<Record<string, string>>({});
 
   const load = async () => {
     setLoading(true); setErr("");
@@ -37,15 +52,19 @@ export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: stri
 
   const daysAgo = (d: string) => Math.max(0, Math.floor((Date.now() - new Date(d).getTime()) / 86400000));
 
-  const saveCost = async (ord: string, idx: number, raw: string) => {
+  const saveSup = async (ord: string, idx: number, raw: string) => {
     const centavos = Math.max(0, Math.round((parseFloat(String(raw).replace(/[^\d.]/g, "")) || 0) * 100));
-    const key = `${ord}:${idx}`;
-    setSaving(s => ({ ...s, [key]: true }));
     try {
       await sbAdmin.setPreorderCost(ord, idx, centavos);
       setOrders(os => os.map(o => o.order_number !== ord ? o : ({ ...o, lines: o.lines.map(l => l.idx !== idx ? l : ({ ...l, supplier: centavos, supplier_saved: true })) })));
-    } catch { /* keep draft so the owner can retry */ }
-    setSaving(s => ({ ...s, [key]: false }));
+    } catch { /* keep draft for retry */ }
+  };
+  const saveSku = async (ord: string, idx: number, raw: string) => {
+    const sku = String(raw).trim().toUpperCase();
+    try {
+      await sbAdmin.setPreorderSku(ord, idx, sku);
+      setOrders(os => os.map(o => o.order_number !== ord ? o : ({ ...o, lines: o.lines.map(l => l.idx !== idx ? l : ({ ...l, sku: sku || null, sku_saved: !!sku })) })));
+    } catch { /* keep draft for retry */ }
   };
 
   const counts = useMemo(() => {
@@ -76,8 +95,6 @@ export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: stri
       || o.lines.some(l => (l.sku || "").toLowerCase().includes(t) || (l.size || "").toLowerCase().includes(t) || (l.name || "").toLowerCase().includes(t))));
   }, [orders, stage, q]);
 
-  const inp = "w-full border border-gray-200 rounded-lg px-3 py-2 text-sm";
-
   return (
     <div className="space-y-4">
       {/* KPIs */}
@@ -85,7 +102,7 @@ export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: stri
         {[
           { l: "Pre-orders", v: String(orders.length) },
           { l: "Collected (paid)", v: peso(kpi.collected) },
-          { l: "Supplier (entered)", v: peso(kpi.supplier) },
+          { l: "Supplier owed (entered)", v: peso(kpi.supplier) },
           { l: "Net so far", v: peso(kpi.net), c: kpi.net >= 0 ? "text-green-600" : "text-red-600" },
         ].map((k, i) => (
           <div key={i} className="flex-1 min-w-[120px] bg-white border border-gray-200 rounded-xl px-3.5 py-3">
@@ -95,13 +112,11 @@ export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: stri
         ))}
       </div>
 
-      {/* Search bar */}
+      {/* Search */}
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-        <input
-          className="w-full border border-gray-200 rounded-xl pl-9 pr-9 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C]"
-          placeholder="Search order no, name, address, SKU or size…"
-          value={q} onChange={e => setQ(e.target.value)} />
+        <input className="w-full border border-gray-200 rounded-xl pl-9 pr-9 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C]"
+          placeholder="Search order no, name, address, SKU or size…" value={q} onChange={e => setQ(e.target.value)} />
         {q && <button onClick={() => setQ("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-bold">✕</button>}
       </div>
 
@@ -116,13 +131,11 @@ export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: stri
         ))}
       </div>
 
-      {q && <div className="text-[11px] text-gray-400 -mt-1">{filtered.length} match{filtered.length === 1 ? "" : "es"} for “{q}”</div>}
-
       {loading && <div className="text-sm text-gray-500 py-8 text-center">Loading pre-orders…</div>}
       {err && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl px-4 py-3">{err}</div>}
       {!loading && !err && filtered.length === 0 && <div className="text-sm text-gray-500 py-8 text-center">No pre-orders in this view.</div>}
 
-      {/* Worksheet — one card per order */}
+      {/* Cards */}
       <div className="space-y-3">
         {filtered.map(o => {
           const paidSum = o.lines.reduce((a, l) => a + l.paid, 0);
@@ -131,66 +144,72 @@ export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: stri
           const allCost = o.lines.length > 0 && o.lines.every(l => (l.supplier || 0) > 0);
           const net = paidSum - supSum - o.shipping;
           const paidFull = o.payment_status === "verified";
+          const shipped = o.stage === "shipped" || o.stage === "delivered";
+          const days = daysAgo(o.created_at);
+          const aged = days >= 25 && !shipped;
+          const addr = compressAddr(o.address);
           return (
             <div key={o.order_number} className="bg-white border border-gray-200 rounded-xl overflow-hidden">
-              {/* header */}
-              <div className="flex items-start justify-between gap-3 px-4 py-3 bg-gray-50/70 border-b border-gray-100 flex-wrap">
-                <div className="min-w-0">
-                  <button onClick={() => onOpenOrder(o.order_number)}
-                    className="font-mono text-xs font-extrabold text-[#C9A84C] hover:underline underline-offset-2">
-                    {o.order_number} ↗
-                  </button>
-                  <div className="font-extrabold text-[#0d2430] text-sm mt-0.5">{o.recipient || "—"}</div>
-                  <div className="text-[11px] text-gray-500 leading-snug">{o.address || "No address"}{o.phone ? ` · ${o.phone}` : ""}</div>
-                </div>
-                <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                  <span className="text-[11px] text-gray-400 font-semibold">{daysAgo(o.created_at)}d</span>
+              {/* ship-to header (screenshot zone) */}
+              <div className="px-4 pt-3 pb-2.5">
+                <div className="flex items-start justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button onClick={() => onOpenOrder(o.order_number)}
+                      className={`font-mono text-xs font-extrabold hover:underline underline-offset-2 ${aged ? "text-red-600" : "text-[#C9A84C]"}`}>
+                      {o.order_number} ↗
+                    </button>
+                    {aged && <span className="text-[10px] font-extrabold text-red-600">⚠ {days}d · not shipped</span>}
+                  </div>
                   {o.stage === "awaiting_balance"
                     ? <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-red-50 text-red-600">Awaiting Balance</span>
                     : paidFull
                       ? <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-green-50 text-green-600">Paid in full</span>
-                      : <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-600">{o.stage === "shipped" ? "Shipped" : o.stage === "delivered" ? "Delivered" : "Awaiting Stock"}</span>}
+                      : <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-600">{shipped ? (o.stage === "delivered" ? "Delivered" : "Shipped") : "Awaiting Stock"}</span>}
                 </div>
+                <div className="font-extrabold text-[#0d2430] text-[15px] mt-1.5">{o.recipient || "—"}</div>
+                <div className="text-[12.5px] text-gray-600 leading-snug">{addr || "No address"}</div>
+                {o.phone && <div className="text-[12.5px] font-bold text-[#0d2430] mt-0.5 tabular-nums"><span className="text-gray-400 font-semibold">Contact </span>{o.phone}</div>}
               </div>
               {/* lines */}
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm" style={{ minWidth: 740 }}>
+              <div className="overflow-x-auto border-t border-gray-100">
+                <table className="w-full text-sm" style={{ minWidth: 720 }}>
                   <thead>
                     <tr className="text-[9.5px] uppercase tracking-wide text-gray-400 font-extrabold">
                       <th className="text-left px-4 py-2">SKU</th>
                       <th className="text-left px-2 py-2">Model</th>
                       <th className="text-left px-2 py-2">Size</th>
                       <th className="text-right px-2 py-2">Qty</th>
-                      <th className="text-right px-2 py-2">Paid</th>
                       <th className="text-right px-2 py-2">Supplier ₱</th>
-                      <th className="text-right px-4 py-2">Net</th>
+                      <th className="text-right px-2 py-2 text-gray-300">Paid</th>
+                      <th className="text-right px-4 py-2 text-gray-300">Net</th>
                     </tr>
                   </thead>
                   <tbody>
                     {o.lines.map(l => {
                       const key = `${o.order_number}:${l.idx}`;
-                      const draft = drafts[key];
-                      const shown = draft !== undefined ? draft : (l.supplier != null && l.supplier > 0 ? String(Math.round(l.supplier / 100)) : "");
+                      const supShown = supDraft[key] !== undefined ? supDraft[key] : ((l.supplier || 0) > 0 ? String(Math.round((l.supplier || 0) / 100)) : "");
+                      const skuShown = skuDraft[key] !== undefined ? skuDraft[key] : (l.sku || "");
                       const lineNet = (l.supplier || 0) > 0 ? l.paid - (l.supplier || 0) : null;
                       return (
                         <tr key={l.idx} className="border-t border-gray-100">
-                          <td className="px-4 py-2 font-mono text-[11px] text-gray-500">{l.sku || <span className="text-gray-300">— soon</span>}</td>
+                          <td className="px-4 py-2">
+                            <input className={`w-24 font-mono text-[11px] font-bold rounded-lg px-2 py-1 border ${l.sku_saved ? "border-gray-200 bg-gray-50" : "border-blue-300 border-dashed bg-white"}`}
+                              placeholder="SKU…" value={skuShown}
+                              onChange={e => setSkuDraft(d => ({ ...d, [key]: e.target.value }))}
+                              onBlur={e => { const v = e.target.value; setSkuDraft(d => { const n = { ...d }; delete n[key]; return n; }); if (v.trim() !== (l.sku || "")) saveSku(o.order_number, l.idx, v); }}
+                              onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+                          </td>
                           <td className="px-2 py-2 text-xs font-semibold text-[#0d2430]">{l.name || <span className="text-gray-300 font-normal">—</span>}</td>
                           <td className="px-2 py-2 font-mono text-xs">{l.size || "—"}</td>
                           <td className="px-2 py-2 text-right">{l.qty}</td>
-                          <td className="px-2 py-2 text-right font-bold">{peso(l.paid)}</td>
                           <td className="px-2 py-2 text-right">
-                            <div className="inline-flex items-center gap-1 justify-end">
-                              <input
-                                className={`w-24 text-right border rounded-lg px-2 py-1 text-xs font-bold ${l.supplier_saved ? "border-gray-200 bg-gray-50" : "border-amber-400 border-dashed bg-white"}`}
-                                inputMode="decimal" placeholder="—" value={shown}
-                                onChange={e => setDrafts(d => ({ ...d, [key]: e.target.value }))}
-                                onBlur={e => { const v = e.target.value; setDrafts(d => { const n = { ...d }; delete n[key]; return n; }); if (v.trim() !== "" || (l.supplier || 0) > 0) saveCost(o.order_number, l.idx, v); }}
-                                onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-                              />
-                              {saving[key] && <span className="text-[9px] text-gray-400">…</span>}
-                            </div>
+                            <input className={`w-24 text-right border rounded-lg px-2 py-1 text-xs font-extrabold ${l.supplier_saved ? "border-gray-200 bg-gray-50" : "border-amber-400 border-dashed bg-white"}`}
+                              inputMode="decimal" placeholder="—" value={supShown}
+                              onChange={e => setSupDraft(d => ({ ...d, [key]: e.target.value }))}
+                              onBlur={e => { const v = e.target.value; setSupDraft(d => { const n = { ...d }; delete n[key]; return n; }); if (v.trim() !== "" || (l.supplier || 0) > 0) saveSup(o.order_number, l.idx, v); }}
+                              onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
                           </td>
+                          <td className="px-2 py-2 text-right font-bold text-gray-400">{peso(l.paid)}</td>
                           <td className={`px-4 py-2 text-right font-black ${lineNet == null ? "text-gray-300" : lineNet >= 0 ? "text-green-600" : "text-red-600"}`}>{lineNet == null ? "—" : peso(lineNet)}</td>
                         </tr>
                       );
@@ -198,9 +217,9 @@ export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: stri
                   </tbody>
                   <tfoot>
                     <tr className="border-t-2 border-gray-200 bg-gray-50/70 text-xs font-extrabold">
-                      <td className="px-4 py-2" colSpan={4}>Order net · Paid − Supplier − Shipping {peso(o.shipping)}</td>
-                      <td className="px-2 py-2 text-right">{peso(paidSum)}</td>
+                      <td className="px-4 py-2 text-right text-gray-500" colSpan={4}>Supplier owed →</td>
                       <td className="px-2 py-2 text-right">{anyCost ? peso(supSum) : "—"}</td>
+                      <td className="px-2 py-2 text-right text-gray-400">{peso(paidSum)}</td>
                       <td className={`px-4 py-2 text-right font-black ${!anyCost ? "text-gray-300" : net >= 0 ? "text-green-600" : "text-red-600"}`}>
                         {!anyCost ? "—" : peso(net)}{anyCost && !allCost ? "*" : ""}
                       </td>
@@ -213,7 +232,7 @@ export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: stri
         })}
       </div>
       <p className="text-[11px] text-gray-400">
-        Type the <b className="text-amber-600">supplier price</b> per line — it saves on blur and <b>Net</b> updates (Paid − Supplier − Shipping). “*” means some lines still need a supplier price. Tap an <b>order number</b> to open the full order.
+        Screenshot the top of a card down to the <b className="text-amber-600">Supplier ₱</b> column to send your supplier what to prepare (clean address + what you owe). <b className="text-blue-500">SKU</b> and <b className="text-amber-600">Supplier ₱</b> are editable (save on blur). <b>Paid</b> and <b>Net</b> are your internal numbers, kept to the right. Order numbers turn <b className="text-red-600">red</b> at 25+ days if not shipped.
       </p>
     </div>
   );

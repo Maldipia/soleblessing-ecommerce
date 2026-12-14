@@ -93,6 +93,15 @@ export const sbAdmin = {
     if (!res.ok) throw new Error(await res.text());
     return res.json();
   },
+  // Save one pre-order line's SKU.
+  async setPreorderSku(order_number: string, line: number, sku: string) {
+    const res = await fetch('/api/admin', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...adminCred(), op: 'preorder_sku', order_number, line, sku }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  },
   // Duplicate-payment detection + color-swap resolution.
   async dupCheck(order_number: string) {
     const res = await fetch('/api/admin', {

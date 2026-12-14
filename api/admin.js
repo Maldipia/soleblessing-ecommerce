@@ -212,6 +212,24 @@ export default async function handler(req, res) {
     } catch { return res.status(500).json({ error: 'save failed' }); }
   }
 
+  // Save one pre-order line's SKU. Owner/manager only.
+  if (op === 'preorder_sku') {
+    if (staff && staff.role !== 'manager') return res.status(403).json({ error: 'not allowed' });
+    const ordNo = String(body.order_number || '').trim();
+    const line = parseInt(body.line, 10);
+    const sku = String(body.sku ?? '').slice(0, 60);
+    if (!ordNo || !Number.isFinite(line) || line < 1) return res.status(400).json({ error: 'bad input' });
+    const H = H_SVC();
+    try {
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/sb_set_preorder_sku`, {
+        method: 'POST', headers: H,
+        body: JSON.stringify({ p_order: ordNo, p_line: line, p_sku: sku }),
+      });
+      if (!r.ok) return res.status(502).json({ error: 'save failed' });
+      return res.status(200).json({ ok: true });
+    } catch { return res.status(500).json({ error: 'save failed' }); }
+  }
+
   // Duplicate-payment check — any signed-in admin (verifying payment is core work).
   // Lazily fingerprints the proof (sha256) so even blank-reference re-uploads are
   // caught, then returns other orders that look like the same payment.
