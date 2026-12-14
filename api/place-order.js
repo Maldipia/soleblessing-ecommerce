@@ -143,6 +143,20 @@ async function secureWebsiteOrder(orderData) {
     const r = inv.get(c);
     if (!r || !(Number(r.selling_price) > 0 || Number(r.srp) > 0)) return { error: 'item not available online', status: 409, item_code: c };
   }
+  // Price every line HERE from inventory (+ the live flash campaign). The DB RPC
+  // only re-prices pairs whose whole row is filled in (a NULL unit_cost made it
+  // fall back to the browser's price), so the browser's price is never trusted.
+  const nowIso = new Date().toISOString();
+  const fr = await fetch(`${SUPABASE_URL}/rest/v1/sb_flash_sales?status=eq.active&starts_at=lte.${encodeURIComponent(nowIso)}&ends_at=gt.${encodeURIComponent(nowIso)}&select=item_codes,sale_price,percent,stock_limit,sold,starts_at&order=starts_at.desc`, { headers: H });
+  const flashes = fr.ok ? await fr.json() : [];
+  for (const it of items) {
+    const c = norm(it.id); const r = inv.get(c);
+    let price = Number(r.selling_price) > 0 ? Number(r.selling_price) : Number(r.srp);
+    const f = flashes.find((x) => (x.stock_limit == null || x.sold < x.stock_limit) && (x.item_codes || []).some((k) => norm(k) === c));
+    if (f) price = f.sale_price != null ? Number(f.sale_price) : Math.max(Math.floor(price * (100 - (Number(f.percent) || 0)) / 100), 0);
+    it.price = price;
+  }
+  orderData.subtotal = items.reduce((s, it) => s + it.price * Math.max(1, parseInt(it.qty, 10) || 1), 0);
   const [row] = await setR.json();
   let cfg = {}; try { cfg = typeof row?.value === 'string' ? JSON.parse(row.value) : (row?.value || {}); } catch {}
   const num = (v, d) => (Number(v) > 0 ? Number(v) : d);
@@ -158,6 +172,7 @@ async function secureWebsiteOrder(orderData) {
   // a voucher code may pass through; the database validates it and computes the
   // discount itself — the browser's discount amount is always discarded
   orderData.discount_amount = 0;
+  orderData.total = orderData.subtotal + orderData.shipping_fee;
   if (orderData.promo_code != null) orderData.promo_code = String(orderData.promo_code).trim().toUpperCase().slice(0, 40);
   return {};
 }
