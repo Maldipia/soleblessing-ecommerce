@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Search } from "lucide-react";
 import { sbAdmin } from "../../lib/supabaseAdmin";
 
 // Pre-Order Status worksheet — every PRE-ORDER by size line, with owner-entered
@@ -67,8 +68,12 @@ export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: stri
 
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return orders.filter(o => (stage === "all" || o.stage === stage) &&
-      (!t || o.order_number.toLowerCase().includes(t) || (o.recipient || "").toLowerCase().includes(t)));
+    return orders.filter(o => (stage === "all" || o.stage === stage) && (!t
+      || o.order_number.toLowerCase().includes(t)
+      || (o.recipient || "").toLowerCase().includes(t)
+      || (o.address || "").toLowerCase().includes(t)
+      || (o.phone || "").includes(t)
+      || o.lines.some(l => (l.sku || "").toLowerCase().includes(t) || (l.size || "").toLowerCase().includes(t) || (l.name || "").toLowerCase().includes(t))));
   }, [orders, stage, q]);
 
   const inp = "w-full border border-gray-200 rounded-lg px-3 py-2 text-sm";
@@ -90,20 +95,28 @@ export default function PreOrders({ onOpenOrder }: { onOpenOrder: (orderNo: stri
         ))}
       </div>
 
-      {/* Stage filter + search */}
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <div className="flex gap-1.5 flex-wrap">
-          {STAGES.map(s => (
-            <button key={s.id} onClick={() => setStage(s.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border ${stage === s.id ? "bg-[#0d2430] text-white border-[#0d2430]" : "bg-white text-gray-600 border-gray-200"}`}>
-              {s.dot && <span className={`w-2 h-2 rounded-full ${s.dot}`} />}
-              {s.label} <span className="opacity-60">{counts[s.id] ?? 0}</span>
-            </button>
-          ))}
-        </div>
-        <input className="border border-gray-200 rounded-lg px-3 py-2 text-sm min-w-[200px]"
-          placeholder="Search name / order no…" value={q} onChange={e => setQ(e.target.value)} />
+      {/* Search bar */}
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+        <input
+          className="w-full border border-gray-200 rounded-xl pl-9 pr-9 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C]"
+          placeholder="Search order no, name, address, SKU or size…"
+          value={q} onChange={e => setQ(e.target.value)} />
+        {q && <button onClick={() => setQ("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-bold">✕</button>}
       </div>
+
+      {/* Stage filter */}
+      <div className="flex gap-1.5 flex-wrap">
+        {STAGES.map(s => (
+          <button key={s.id} onClick={() => setStage(s.id)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border ${stage === s.id ? "bg-[#0d2430] text-white border-[#0d2430]" : "bg-white text-gray-600 border-gray-200"}`}>
+            {s.dot && <span className={`w-2 h-2 rounded-full ${s.dot}`} />}
+            {s.label} <span className="opacity-60">{counts[s.id] ?? 0}</span>
+          </button>
+        ))}
+      </div>
+
+      {q && <div className="text-[11px] text-gray-400 -mt-1">{filtered.length} match{filtered.length === 1 ? "" : "es"} for “{q}”</div>}
 
       {loading && <div className="text-sm text-gray-500 py-8 text-center">Loading pre-orders…</div>}
       {err && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl px-4 py-3">{err}</div>}
