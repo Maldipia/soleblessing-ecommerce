@@ -15,6 +15,20 @@ export default async function handler(req, res) {
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
+  // ── Voucher check for the checkout promo box (codes are no longer publicly readable)
+  if (body && body.check_promo) {
+    const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
+    const now = Date.now(); const rl = (globalThis.__sbPromoRL ||= new Map());
+    const hits = (rl.get(ip) || []).filter((t) => now - t < 10 * 60 * 1000); hits.push(now); rl.set(ip, hits);
+    if (hits.length > 20) return res.status(429).json({ error: 'Too many tries — please wait a few minutes.' });
+    const code = String(body.check_promo).trim().toUpperCase().slice(0, 40);
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/sb_promos?code=eq.${encodeURIComponent(code)}&active=eq.true&select=code,discount_type,discount_value,min_order,max_uses,uses_count,expires_at&limit=1`, { headers: H });
+    const [p] = r.ok ? await r.json() : [];
+    if (!p) return res.status(404).json({ error: 'Invalid or expired promo code.' });
+    if (p.expires_at && new Date(p.expires_at).getTime() < now) return res.status(410).json({ error: 'This promo code has expired.' });
+    if (p.max_uses > 0 && (p.uses_count || 0) >= p.max_uses) return res.status(410).json({ error: 'This promo code has reached its usage limit.' });
+    return res.status(200).json({ promo: { code: p.code, discount_type: p.discount_type, discount_value: p.discount_value, min_order: p.min_order || 0 } });
+  }
   const { orderData, promo } = body || {};
   if (!orderData || !orderData.order_number || !orderData.customer_name)
     return res.status(400).json({ error: 'invalid order' });

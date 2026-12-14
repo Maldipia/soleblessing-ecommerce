@@ -94,13 +94,11 @@ export default function Checkout() {
     if (!promoCode.trim()) return;
     setPromoChecking(true); setPromoError("");
     try {
-      const results = await sb.select("sb_promos",
-        `code=eq.${promoCode.toUpperCase().trim()}&active=eq.true&select=*`);
-      if (!results || results.length === 0) { setPromoError("Invalid or expired promo code."); return; }
-      const p = results[0];
-      const now = new Date();
-      if (p.expires_at && new Date(p.expires_at) < now) { setPromoError("This promo code has expired."); return; }
-      if (p.max_uses !== null && p.uses_count >= p.max_uses) { setPromoError("This promo code has reached its usage limit."); return; }
+      const pr = await fetch("/api/place-order", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ check_promo: promoCode.toUpperCase().trim() }) });
+      const pj = await pr.json().catch(() => ({} as any));
+      if (!pr.ok || !pj.promo) { setPromoError(pj.error || "Invalid or expired promo code."); return; }
+      const p = pj.promo;
       if (p.min_order > 0 && total < p.min_order) {
         setPromoError(`Minimum order of ${fmt(p.min_order)} required for this code.`); return;
       }
