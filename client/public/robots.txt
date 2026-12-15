@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /cart
+Disallow: /checkout
+Disallow: /profile
+Disallow: /wishlist
+Disallow: /upload-payment
+Disallow: /payment
+Disallow: /order-confirm
+Disallow: /api/
+
+Sitemap: https://soleblessingofficial.com/sitemap.xml

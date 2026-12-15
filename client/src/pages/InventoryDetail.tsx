@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { useCart } from "@/contexts/CartContext";
 import { ReviewList } from "@/components/ReviewList";
 import { ReviewForm } from "@/components/ReviewForm";
+import Seo, { productJsonLd } from "@/components/Seo";
 import { sb } from "@/lib/supabase";
 
 // 📸 multi-photo gallery: photos live in sb_product_images keyed by the SKU
@@ -181,8 +182,31 @@ export default function InventoryDetail() {
   const fmt = (c: number) => `₱${Math.round(c / 100).toLocaleString("en-PH")}`;
   const bigPrice = selectedProduct.sellingPrice > 0 ? selectedProduct.sellingPrice : selectedProduct.srp;
 
+  // SEO: per-product title/meta/OG + schema.org Product so Google can index and
+  // rich-snippet this page (price, availability). itemCode is the crawlable URL.
+  const seoImage = (gallery.length > 0 ? gallery[0] : product.imageUrl) || undefined;
+  const seoDesc =
+    `Buy the ${brand} ${product.name} at SoleBlessing — 100% authentic, brand new. ` +
+    `Cash on Delivery, GCash & Maya. Nationwide shipping from Cavite.`;
+
   return (
     <div className="min-h-screen bg-white pb-24 md:pb-0">
+      <Seo
+        title={`${product.name} (${brand})`}
+        description={seoDesc.slice(0, 160)}
+        canonical={`/inventory/${itemCode}`}
+        image={seoImage}
+        type="product"
+        jsonLd={productJsonLd({
+          name: product.name,
+          sku: product.sku,
+          brand,
+          image: seoImage,
+          url: `/inventory/${itemCode}`,
+          priceCentavos: bigPrice,
+          inStock: availableCount > 0,
+        })}
+      />
       <div className="max-w-[1300px] mx-auto px-4 md:px-10 py-5 md:py-8">
         <button onClick={() => setLocation("/products")}
           className="flex items-center gap-1.5 text-[11px] font-black tracking-[.1em] uppercase text-[#9b9b98] hover:text-[#0a0a0a] transition-colors mb-5 md:mb-8">

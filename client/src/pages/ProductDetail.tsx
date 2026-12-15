@@ -22,6 +22,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Heart, ShoppingCart, Ruler, ChevronLeft, AlertCircle } from "lucide-react";
+import Seo, { productJsonLd } from "@/components/Seo";
 import { toast } from "sonner";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
@@ -200,8 +201,32 @@ export default function ProductDetail() {
     { us: "12", uk: "11", eu: "46", cm: "30" },
   ];
 
+  const inStock = Object.values(sizeStock).some((n: any) => Number(n) > 0);
+  const seoDesc =
+    (product.description && product.description.trim()
+      ? product.description.trim()
+      : `Buy the ${product.brand} ${product.name} at SoleBlessing — 100% authentic, brand new. Cash on Delivery, GCash & Maya.`
+    ).slice(0, 160);
+
   return (
     <div className="min-h-screen bg-background">
+      <Seo
+        title={`${product.name} (${product.brand})`}
+        description={seoDesc}
+        canonical={`/product/${product.id}`}
+        image={images[0]}
+        type="product"
+        jsonLd={productJsonLd({
+          name: product.name,
+          sku: (product as any).sku || String(product.id),
+          brand: product.brand,
+          image: images[0],
+          url: `/product/${product.id}`,
+          priceCentavos: price,
+          inStock,
+          description: product.description || undefined,
+        })}
+      />
       <div className="container py-8">
         {/* Breadcrumb */}
         <button
