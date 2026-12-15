@@ -211,7 +211,8 @@ export default function ProductDetail() {
   return (
     <div className="min-h-screen bg-background">
       <Seo
-        title={`${product.name} (${product.brand})`}
+        title={product.brand && !product.name.toUpperCase().includes(String(product.brand).toUpperCase())
+          ? `${product.name} (${product.brand})` : product.name}
         description={seoDesc}
         canonical={`/product/${product.id}`}
         image={images[0]}

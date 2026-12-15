@@ -195,7 +195,8 @@ export default function InventoryDetail() {
   return (
     <div className="min-h-screen bg-white pb-24 md:pb-0">
       <Seo
-        title={`${product.name} (${brand})`}
+        title={brand && !product.name.toUpperCase().includes(brand.toUpperCase())
+          ? `${product.name} (${brand})` : product.name}
         description={seoDesc.slice(0, 160)}
         canonical={`/inventory/${itemCode}`}
         image={seoImage}
