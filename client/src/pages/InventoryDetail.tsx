@@ -177,7 +177,10 @@ export default function InventoryDetail() {
 
   const discount = selectedProduct?.discount || 0;
   const flash = (selectedProduct as any)?.flash || null; // active flash campaign on this pair
-  const brand = product.sku.split(/[^a-zA-Z]/)[0] || "Brand";
+  // Prefer the inventory API's detected brand (e.g. "Nike"); fall back to the
+  // SKU prefix only if it's missing. The old prefix-only guess produced wrong
+  // labels like "FQ" from SKU "FQ6474 100".
+  const brand = (product as any).brand || product.sku.split(/[^a-zA-Z]/)[0] || "Brand";
   const availableCount = allSizes.filter(s => s.status === "AVAILABLE").length;
   const fmt = (c: number) => `₱${Math.round(c / 100).toLocaleString("en-PH")}`;
   const bigPrice = selectedProduct.sellingPrice > 0 ? selectedProduct.sellingPrice : selectedProduct.srp;
