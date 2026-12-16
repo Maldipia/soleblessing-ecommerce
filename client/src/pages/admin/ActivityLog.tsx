@@ -2,9 +2,12 @@
 // READ-ONLY: it only reads sb_order_log (already the per-order audit trail),
 // across all orders, newest first, with filters + an "Errors only" view so a
 // failed email or broken step is easy to spot. No writes, no schema changes.
+// Layout mirrors PreOrders exactly (space-y-4, same KPI/search/chip styles) so
+// it is uniform with the rest of the dashboard; the section title lives in the
+// dashboard's shared STICKY top bar, not in this component.
 import { useEffect, useMemo, useState } from "react";
 import { sbAdmin as sb } from "@/lib/supabaseAdmin";
-import { History, RefreshCw, AlertTriangle, Search } from "lucide-react";
+import { RefreshCw, Search } from "lucide-react";
 
 type Row = {
   id: string; order_number: string; action: string;
@@ -39,7 +42,6 @@ function describe(l: Row): { icon: string; title: string; sub: string; cat: Cat;
     case "invoice_link_extended": return { icon: "🔗", title: "Invoice link extended", sub: "", cat: "invoice", kind: "normal" };
     case "invoice_link_revoked": return { icon: "🔗", title: "Invoice link revoked", sub: "", cat: "invoice", kind: "normal" };
     case "delete": return { icon: "🗑️", title: "Order deleted", sub: "", cat: "order", kind: "normal" };
-    // email send events (added to the email flow)
     case "shipping_email_sent": return { icon: "📧", title: "Shipping email sent to customer ✓", sub: emailSub(), cat: "email", kind: "ok" };
     case "invoice_email_sent": return { icon: "📧", title: "Invoice email sent ✓", sub: emailSub(), cat: "email", kind: "ok" };
     case "payment_email_sent": return { icon: "📧", title: "Payment-confirmed email sent ✓", sub: emailSub(), cat: "email", kind: "ok" };
@@ -80,7 +82,6 @@ export default function ActivityLog({ onOpenOrder }: { onOpenOrder: (orderNumber
 
   const items = useMemo(() => rows.map(l => ({ ...l, d: describe(l) })), [rows]);
 
-  // today's health counts (Asia/Manila)
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
   const isToday = (iso: string) => { try { return new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Manila" }) === today; } catch { return false; } };
   const health = useMemo(() => {
@@ -108,7 +109,6 @@ export default function ActivityLog({ onOpenOrder }: { onOpenOrder: (orderNumber
     });
   }, [items, filter, q]);
 
-  // group by Manila day
   const groups = useMemo(() => {
     const m = new Map<string, typeof shown>();
     for (const it of shown) {
@@ -127,64 +127,61 @@ export default function ActivityLog({ onOpenOrder }: { onOpenOrder: (orderNumber
   };
 
   return (
-    <div className="max-w-4xl mx-auto">
-      <div className="flex items-center justify-between gap-3 mb-1">
-        <div className="flex items-center gap-2">
-          <History className="h-5 w-5 text-[#8a6d25]" />
-          <h2 className="text-xl font-black text-[#0d2430]">Activity Log</h2>
-        </div>
-        <button onClick={load} className="flex items-center gap-1.5 text-xs font-bold text-gray-500 hover:text-[#0d2430] px-3 py-1.5 rounded-lg border border-gray-200 bg-white">
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
-        </button>
-      </div>
-      <p className="text-xs text-gray-500 font-semibold mb-4">Everything the system did — your reference when something breaks or you need to confirm it worked.</p>
-
-      {/* health strip */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 mb-4">
+    <div className="space-y-4">
+      {/* Health KPIs — same card style as the other tabs */}
+      <div className="flex gap-2.5 flex-wrap">
         {[
-          { k: "Events today", v: health.events, cls: "" },
-          { k: "Emails sent ✓", v: health.sent, cls: "text-[#1a7f4e]" },
-          { k: "Failed sends", v: health.failed, cls: health.failed > 0 ? "text-[#dc2626]" : "" },
-          { k: "Orders shipped", v: health.shipped, cls: "" },
-        ].map((c, i) => (
-          <div key={i} className={`bg-white border rounded-2xl px-3.5 py-3 ${c.k === "Failed sends" && health.failed > 0 ? "border-red-200 bg-red-50" : "border-gray-100"}`}>
-            <div className="text-[10.5px] text-gray-400 font-bold mb-0.5">{c.k}</div>
-            <div className={`text-xl font-black ${c.cls}`}>{c.v}</div>
+          { l: "Events today", v: String(health.events), c: "" },
+          { l: "Emails sent", v: String(health.sent), c: "text-green-600" },
+          { l: "Failed sends", v: String(health.failed), c: health.failed > 0 ? "text-red-600" : "" },
+          { l: "Orders shipped", v: String(health.shipped), c: "" },
+        ].map((k, i) => (
+          <div key={i} className={`flex-1 min-w-[120px] bg-white border rounded-xl px-3.5 py-3 ${k.l === "Failed sends" && health.failed > 0 ? "border-red-200 bg-red-50" : "border-gray-200"}`}>
+            <div className="text-[10.5px] font-extrabold uppercase tracking-wide text-gray-500">{k.l}</div>
+            <div className={`text-xl font-black mt-0.5 ${k.c || "text-[#0d2430]"}`}>{k.v}</div>
           </div>
         ))}
       </div>
 
-      {/* filters */}
-      <div className="flex flex-wrap items-center gap-2 mb-4">
-        <div className="flex items-center gap-2 flex-1 min-w-[160px] bg-white border border-gray-200 rounded-xl px-3 py-2">
-          <Search className="h-3.5 w-3.5 text-gray-400" />
-          <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search order #, customer, tracking…"
-            className="flex-1 text-xs outline-none bg-transparent" />
+      {/* Search + refresh */}
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+          <input className="w-full border border-gray-200 rounded-xl pl-9 pr-9 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C]"
+            placeholder="Search order no, customer, tracking…" value={q} onChange={e => setQ(e.target.value)} />
+          {q && <button onClick={() => setQ("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-bold">✕</button>}
         </div>
+        <button onClick={load} title="Refresh" className="flex items-center gap-1.5 border border-gray-200 rounded-xl px-3.5 text-xs font-bold text-gray-600 hover:bg-gray-50">
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /><span className="hidden sm:inline">Refresh</span>
+        </button>
+      </div>
+
+      {/* Filters — same chip style as Pre-Order Status */}
+      <div className="flex gap-1.5 flex-wrap">
         {FILTERS.map(f => (
           <button key={f.id} onClick={() => setFilter(f.id)}
-            className={`text-[11.5px] font-extrabold px-3 py-1.5 rounded-full border ${filter === f.id ? (f.id === "errors" ? "bg-[#dc2626] text-white border-[#dc2626]" : "bg-[#0d2430] text-white border-[#0d2430]") : "bg-white text-gray-500 border-gray-200"}`}>
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${filter === f.id ? (f.id === "errors" ? "bg-red-600 text-white border-red-600" : "bg-[#0d2430] text-white border-[#0d2430]") : "bg-white text-gray-600 border-gray-200"}`}>
             {f.label}
           </button>
         ))}
       </div>
 
-      {err && <div className="flex items-center gap-2 text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2.5 mb-4"><AlertTriangle className="h-4 w-4" /> {err}</div>}
-      {loading && rows.length === 0 && <div className="py-10 text-center text-xs text-gray-400">Loading activity…</div>}
-      {!loading && shown.length === 0 && !err && <div className="py-10 text-center text-xs text-gray-400">No activity matches this filter.</div>}
+      {loading && rows.length === 0 && <div className="text-sm text-gray-500 py-8 text-center">Loading activity…</div>}
+      {err && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl px-4 py-3">{err}</div>}
+      {!loading && !err && shown.length === 0 && <div className="text-sm text-gray-500 py-8 text-center">No activity matches this filter.</div>}
 
       {groups.map(([day, list]) => (
-        <div key={day} className="mb-4">
-          <div className="text-[10.5px] font-extrabold tracking-wider text-gray-300 uppercase mb-2">{day}</div>
-          <div className="bg-white border border-gray-100 rounded-2xl overflow-hidden">
+        <div key={day} className="space-y-2">
+          <div className="text-[10.5px] font-extrabold tracking-wider text-gray-400 uppercase">{day}</div>
+          <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
             {list.map(it => {
               const w = who(it.actor);
               const t = (() => { try { return new Date(it.created_at).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" }); } catch { return ""; } })();
               return (
-                <div key={it.id} className={`flex items-start gap-3 px-4 py-3 border-b border-gray-50 last:border-0 ${it.d.kind === "fail" ? "bg-red-50" : ""}`}>
+                <div key={it.id} className={`flex items-start gap-3 px-4 py-3 border-b border-gray-100 last:border-0 ${it.d.kind === "fail" ? "bg-red-50" : ""}`}>
                   <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-[15px] flex-shrink-0 ${it.d.kind === "fail" ? "bg-red-100" : it.d.kind === "ok" ? "bg-[#e8f5ee]" : "bg-gray-50"}`}>{it.d.icon}</div>
                   <div className="flex-1 min-w-0">
-                    <div className={`text-[13px] font-extrabold ${it.d.kind === "fail" ? "text-[#dc2626]" : "text-[#0d2430]"}`}>{it.d.title}</div>
+                    <div className={`text-[13px] font-extrabold ${it.d.kind === "fail" ? "text-red-600" : "text-[#0d2430]"}`}>{it.d.title}</div>
                     <div className="text-[11px] text-gray-400 font-semibold mt-0.5 truncate">
                       {it.order_number && (
                         <button onClick={() => onOpenOrder(it.order_number)} className="text-blue-600 font-bold hover:underline">{it.order_number}</button>
