@@ -3088,7 +3088,7 @@ export default function AdminDashboard() {
 
   // ─── Dashboard ──────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-[#F7F4EF] flex" style={{fontFamily:'-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'}}>
+    <div className="h-screen overflow-hidden bg-[#F7F4EF] flex" style={{fontFamily:'-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'}}>
       {qrModal?.open && <QRModal itemCode={qrModal.itemCode} name={qrModal.name} onClose={()=>setQrModal(null)}/>}
       {productModal.open&&<ProductModal product={productModal.product} onClose={()=>setProductModal({open:false})} onSave={()=>{setProductModal({open:false});loadProducts();}}/>}
       {createOrder&&<CreateOrderModal inventory={inventory||[]} costMap={costMap}
