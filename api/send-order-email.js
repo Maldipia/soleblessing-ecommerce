@@ -109,7 +109,7 @@ function buildShippedHtml(o) {
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
           ${row('&#128203; Order ID:', `<span style="background:#e9e7e2;border-radius:8px;padding:2px 10px">${esc(o.order_number)}</span>`)}
           ${row('&#128666; Courier:', courier)}
-          ${track ? row('&#124;&#124;&#124; Tracking #:', `<span style="font-family:monospace;letter-spacing:.04em;background:#ffffff;border:1px solid #e4e2dd;border-radius:8px;padding:3px 10px;display:inline-block">${track}</span><br><span style="font-size:10px;color:#9aa0a6;font-weight:normal">press &amp; hold the number to copy</span>`) : ''}
+          ${track ? row('&#124;&#124;&#124; Tracking #:', `<a href="${url}" style="font-family:monospace;letter-spacing:.04em;background:#ffffff;border:1px solid #EA580C;border-radius:8px;padding:3px 10px;display:inline-block;color:#EA580C;text-decoration:underline;font-weight:bold">${track}</a><br><span style="font-size:10px;color:#9aa0a6;font-weight:normal">tap the number to track it on ${esc(o.courier || 'the courier')}'s site</span>`) : ''}
           ${row('&#128197; Est. Delivery:', '7&ndash;10 working days')}
         </table>
       </td></tr></table>
@@ -154,7 +154,7 @@ function buildHtml(o, type) {
       : `<span style="background:#b7791f;color:#ffffff;font-size:10px;font-weight:bold;padding:4px 12px;border-radius:999px;letter-spacing:.05em">AWAITING PAYMENT</span>`;
   const heading = shipped ? `On the way, ${firstName}! &#128666;` : verified ? `Salamat, ${firstName}! Payment confirmed.` : `Salamat, ${firstName}! Order received.`;
   const trackLine = shipped && (o.courier || o.tracking_reference)
-    ? `${esc(o.courier || 'Courier')}${o.tracking_reference ? ` — tracking no. <b style="font-family:monospace">${esc(o.tracking_reference)}</b>` : ''}`
+    ? `${esc(o.courier || 'Courier')}${o.tracking_reference ? ` — tracking no. <a href="${trackingUrl(o.courier, o.tracking_reference, o.order_number)}" style="font-family:monospace;font-weight:bold;color:#EA580C">${esc(o.tracking_reference)}</a>` : ''}`
     : '';
   const sub = shipped
     ? `Your pairs are with the courier${trackLine ? `: ${trackLine}` : ''}. Keep your phone open for the delivery!`
