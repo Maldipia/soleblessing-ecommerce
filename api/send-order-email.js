@@ -74,7 +74,7 @@ export function buildInvoiceReadyHtml(o, inviteUrl, expiresAt) {
 function trackingUrl(courier, ref, orderNumber) {
   const c = String(courier || '').toLowerCase();
   const r = encodeURIComponent(String(ref || ''));
-  if (r && c.includes('lbc')) return `https://www.lbcexpress.com/track/?tracking_no=${r}`;
+  if (r && c.includes('lbc')) return `https://www.lbcexpress.com/track/?tracking-number=${r}`;
   if (r && (c.includes('j&t') || c.includes('jt'))) return `https://www.jtexpress.ph/trajectoryQuery?billcode=${r}`;
   if (r && c.includes('flash')) return `https://www.flashexpress.ph/tracking/?se=${r}`;
   if (r && c.includes('ninja')) return `https://www.ninjavan.co/en-ph/tracking?id=${r}`;
