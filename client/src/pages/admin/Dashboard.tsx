@@ -48,12 +48,13 @@ import AdminSettings from "./Settings";
 import AdminVisitors from "./Visitors";
 import AdminDemand from "./Demand";
 import PreOrders from "./PreOrders";
+import ActivityLog from "./ActivityLog";
 import { useInventory, refreshInventory } from "@/hooks/useInventory";
 import AdminPromos, { OnSaleNow } from "./Promos";
 import ShoeCleanerCampaign from "./ShoeCleanerCampaign";
 import ScanStation from "./ScanStation";
 
-type Section = "scan"|"overview"|"products"|"apparel"|"orders"|"preorders"|"customers"|"intake"|"reports"|"promos"|"flash"|"campaign"|"social"|"settings"|"analytics"|"demand"|"system";
+type Section = "scan"|"overview"|"products"|"apparel"|"orders"|"preorders"|"customers"|"intake"|"reports"|"promos"|"flash"|"campaign"|"social"|"settings"|"analytics"|"demand"|"system"|"activity";
 
 const ADMIN_KEY = "sb_admin_v1";
 const fmt = (c: number) => `₱${(c/100).toLocaleString("en-PH")}`;
@@ -3044,6 +3045,7 @@ export default function AdminDashboard() {
     {id:"promos"    as Section, icon:Ticket,          label:"Vouchers & Promos",     group:"Marketing"},
     {id:"campaign"  as Section, icon:Sparkles,        label:"Shoe Cleaner Campaign", group:"Marketing"},
     {id:"social"    as Section, icon:Share2,          label:"Social Media",          group:"Marketing"},
+    {id:"activity"  as Section, icon:History,         label:"Activity Log",          group:"System"},
     {id:"settings"  as Section, icon:Settings,        label:"Settings",              group:"System"},
     {id:"system"    as Section, icon:Database,        label:"System",                group:"System"},
   ];
@@ -3169,7 +3171,7 @@ export default function AdminDashboard() {
             </div>
           ):(
           <h1 className="text-lg font-black text-[#0d2430] tracking-tight capitalize">
-            {section==="scan"?"Scan Station":section==="campaign"?"Shoe Cleaner Campaign":section==="promos"?"Vouchers & Promos":section==="reports"?"Sales & Reports":section==="intake"?"Latest Inventory":section==="analytics"?"Analytics":section==="preorders"?"Pre-Order Status":section==="system"?"System":section.charAt(0).toUpperCase()+section.slice(1)}
+            {section==="scan"?"Scan Station":section==="campaign"?"Shoe Cleaner Campaign":section==="promos"?"Vouchers & Promos":section==="reports"?"Sales & Reports":section==="intake"?"Latest Inventory":section==="analytics"?"Analytics":section==="preorders"?"Pre-Order Status":section==="activity"?"Activity Log":section==="system"?"System":section.charAt(0).toUpperCase()+section.slice(1)}
           </h1>
           )}
           <div className="flex items-center gap-3">
@@ -4302,6 +4304,11 @@ export default function AdminDashboard() {
                               else if(l.action==="payment_entry_deleted") what="Payment entry removed";
                               else if(l.action==="invoice_generated") what="Invoice generated";
                               else if(l.action==="invoice_sent") what="Invoice emailed to customer";
+                              else if(l.action==="shipping_email_sent") what="📧 Shipping email sent to customer ✓";
+                              else if(l.action==="invoice_email_sent") what="📧 Invoice email sent ✓";
+                              else if(l.action==="payment_email_sent") what="📧 Payment-confirmed email sent ✓";
+                              else if(l.action==="confirmation_email_sent") what="📧 Order confirmation email sent ✓";
+                              else if(l.action==="email_failed") what=`📧 Email FAILED — ${nv.error||"send failed"}`;
                               else if(l.action==="invoice_link_issued") what="Customer invoice link issued";
                               else if(l.action==="invoice_link_extended") what="Customer link extended";
                               else if(l.action==="invoice_link_revoked") what="Customer link revoked";
@@ -4369,6 +4376,7 @@ export default function AdminDashboard() {
           {section==="analytics"&&<AdminVisitors/>}
           {section==="demand"&&<AdminDemand/>}
           {section==="preorders"&&<PreOrders onOpenOrder={openOrder}/>}
+          {section==="activity"&&!isStaff&&<ActivityLog onOpenOrder={openOrder}/>}
           {section==="analytics"&&(
             <div className="grid md:grid-cols-2 gap-6">
               <div className="bg-white border border-gray-100 rounded-xl p-6">

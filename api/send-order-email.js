@@ -280,6 +280,32 @@ export default async function handler(req, res) {
       body: JSON.stringify({ order_number: o.order_number, email_type: type, sent_to: o.customer_email, ok: !!out.success, error: out.success ? null : (out.message || 'send failed') }),
     }).catch(() => {});
 
+    // Activity log (sb_order_log) — so email sends (and failures) show in the
+    // order timeline and the Activity Log tab. STRICTLY NON-FATAL: a logging
+    // hiccup must never affect the email send or this response.
+    try {
+      const okAction = type === 'shipped' ? 'shipping_email_sent'
+        : type === 'invoice_ready' ? 'invoice_email_sent'
+        : type === 'payment_verified' ? 'payment_email_sent'
+        : 'confirmation_email_sent';
+      await fetch(`${SUPABASE_URL}/rest/v1/sb_order_log`, {
+        method: 'POST', headers: H,
+        body: JSON.stringify({
+          order_number: o.order_number,
+          action: out.success ? okAction : 'email_failed',
+          actor: 'system',
+          new_value: {
+            type,
+            to: o.customer_email || null,
+            courier: o.courier || null,
+            tracking: o.tracking_reference || null,
+            ok: !!out.success,
+            error: out.success ? null : (out.message || 'send failed'),
+          },
+        }),
+      }).catch(() => {});
+    } catch { /* never block the email on a logging failure */ }
+
     if (!out.success) return res.status(out.notConfigured ? 503 : 422).json({ error: out.message || 'send failed' });
 
     const stamp = type === 'shipped' ? { tracking_sent_at: new Date().toISOString() }
