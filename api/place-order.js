@@ -1,6 +1,7 @@
 // Public checkout endpoint — atomic order placement via Postgres RPC:
 // stock decrement + order insert + promo usage + loyalty points in ONE transaction.
 import { cors, logOrderEvent, guardedVerify } from '../server/auth.js';
+import { alertOwner } from '../server/ownerAlert.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://akualfrqzaierqsfcnkp.supabase.co';
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -95,6 +96,9 @@ export default async function handler(req, res) {
     // GAS generate_invoice wait are gone — they were the 15–20 s "Placing
     // order…" hang. Invoices are native (admin Generate Invoice / auto flows);
     // only the instant confirmation email remains here.
+    // Owner alert for customer checkouts only (not orders made by the admin or staff).
+    // Runs next to the customer email, so it adds little or no waiting time.
+    const ownerAlert = order && !cred ? alertOwner(order) : null;
     if (order) {
       // Nike/Adidas-style "order received" email with photos, right away.
       // Non-fatal; sb_email_log keeps the record either way.
@@ -109,6 +113,7 @@ export default async function handler(req, res) {
         } catch (e) { /* non-fatal */ }
       }
     }
+    await ownerAlert;
     // P1 audit trail: order creation entry
     logOrderEvent({ order_number: order.order_number, actor: cred ? (cred.kind === 'owner' ? 'OWNER' : cred.staff.id) : 'customer', action: 'create',
       new_value: { total: order.total, items: (order.items || []).length, payment_method: order.payment_method, source: order.source || 'website' } });

@@ -8,6 +8,7 @@
 // Loyalty points are NOT awarded here (server awards at conversion by MOP map).
 import { cors } from '../server/auth.js';
 import { createFormOrder } from '../server/formOrders.js';
+import { alertOwner } from '../server/ownerAlert.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://akualfrqzaierqsfcnkp.supabase.co';
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -124,6 +125,8 @@ export default async function handler(req, res) {
         // the import's refresh pass matches by sheet order numbers only, so
         // it can never touch these. No stock, no loyalty, no GAS here.
         const order = await createFormOrder(out, saved.request_ref);
+        // Alert even if the order row failed: the saved request still needs the owner.
+        await alertOwner(order || { order_number: saved.request_ref, customer_name: out.receiver_name, contact_number: out.contact_number, payment_method: out.payment_method }, { form: true });
         return res.status(200).json({ ok: true, ref: saved.request_ref, order_number: order ? order.order_number : null });
       }
       const txt = await ins.text();
