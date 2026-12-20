@@ -2,6 +2,7 @@
 // reviews now come through here with validation + a per-IP rate limit, written
 // with the service key. Display (anon SELECT) is unchanged.
 import { cors } from '../server/auth.js';
+import { alertOwnerReview } from '../server/ownerAlert.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://akualfrqzaierqsfcnkp.supabase.co';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -55,6 +56,7 @@ export default async function handler(req, res) {
       body: JSON.stringify(row),
     });
     if (!r.ok) return res.status(502).json({ error: await r.text() });
+    await alertOwnerReview(row);
     return res.status(200).json({ ok: true });
   } catch (e) {
     return res.status(500).json({ error: 'submit failed' });

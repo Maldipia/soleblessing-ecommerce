@@ -31,15 +31,43 @@ export function buildOwnerAlert(o, { form = false } = {}) {
   return { subject, html };
 }
 
-export async function alertOwner(order, opts) {
+export function buildReviewAlert(r) {
+  const rows = [['Stars', `${r.rating} of 5`], ['Shoe', r.sku], ['Customer', r.customer_name], ['Comment', r.comment]].filter(([, v]) => v);
+  return {
+    subject: `${r.rating <= 3 ? '⚠️' : '⭐'} New review: ${r.rating} of 5 stars · SoleBlessing`,
+    html: `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;color:#0d2430">
+    <h2 style="margin:0 0 14px">New SoleBlessing review</h2>
+    <table cellpadding="0" cellspacing="0" style="width:100%;font-size:14px">${rows.map(([k, v]) =>
+      `<tr><td style="padding:7px 12px 7px 0;color:#6b7278;vertical-align:top">${esc(k)}</td><td style="padding:7px 0"><b>${esc(v)}</b></td></tr>`).join('')}</table>
+    <p style="margin:18px 0"><a href="https://www.soleblessingofficial.com/admin" style="background:#0d2430;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:bold">Open the admin</a></p>
+  </div>`,
+  };
+}
+
+async function send(label, build) {
   const to = process.env.ORDER_ALERT_EMAIL || '';
-  if (!to || !order) return;
+  if (!to) return;
   let timer;
   try {
     const timeout = new Promise((r) => { timer = setTimeout(() => r({ success: false, message: 'timed out' }), 8000); });
-    const out = await Promise.race([sendBrandedEmail({ to, ...buildOwnerAlert(order, opts) }), timeout]);
-    console.log(`owner alert ${order.order_number}: ${out.success ? 'sent' : `FAILED ${out.message}`}`);
+    const out = await Promise.race([sendBrandedEmail({ to, ...build() }), timeout]);
+    console.log(`${label}: ${out.success ? 'sent' : `FAILED ${out.message}`}`);
   } catch (e) {
-    console.error(`owner alert ${order.order_number}: FAILED`, e && e.message);
+    console.error(`${label}: FAILED`, e && e.message);
   } finally { clearTimeout(timer); }
+}
+
+export async function alertOwner(order, opts) {
+  if (order) await send(`owner alert ${order.order_number}`, () => buildOwnerAlert(order, opts));
+}
+
+// The review form is public: at most 6 review emails in 10 minutes, so a flood
+// cannot use up the email allowance that the order alerts need.
+let recent = [];
+export async function alertOwnerReview(review) {
+  const now = Date.now();
+  recent = recent.filter((t) => now - t < 600000);
+  if (!review || recent.length >= 6) return;
+  recent.push(now);
+  await send('review alert', () => buildReviewAlert(review));
 }
