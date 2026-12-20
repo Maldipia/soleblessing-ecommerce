@@ -18,6 +18,9 @@
     "api/daily-report.js": {
       "maxDuration": 60
     },
+    "api/dzai-summary.js": {
+      "maxDuration": 20
+    },
     "api/auto-ship.js": {
       "maxDuration": 60
     },
