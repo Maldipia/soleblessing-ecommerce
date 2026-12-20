@@ -15,6 +15,9 @@
     "api/track.js": {
       "maxDuration": 20
     },
+    "api/daily-report.js": {
+      "maxDuration": 60
+    },
     "api/auto-ship.js": {
       "maxDuration": 60
     },
@@ -73,6 +76,10 @@
     {
       "path": "/api/auto-ship",
       "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/daily-report",
+      "schedule": "10 16 * * *"
     }
   ]
 }
