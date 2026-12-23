@@ -278,10 +278,7 @@ export function OnSaleNow() {
     if (!pesos || pesos <= 0) { clear(); return; }      // invalid → revert to posted
     const cent = pesos * 100;
     if (cent === r.selling_price) { clear(); return; }  // unchanged → no write
-    if ((r.unit_cost || 0) > 0 && cent < r.unit_cost &&
-        !confirm(`${r.name} · ${r.size} · ${r.item_code}\n\nPost ${fmt(cent)} live? That is BELOW cost (${fmt(r.unit_cost)}) — net −${fmt(r.unit_cost - cent)}.`)) {
-      clear(); return;
-    }
+    // No confirmation popup — edits post live immediately; the red Net flags below-cost.
     setBusy(r.item_code);
     try {
       await sb.update("sb_inventory", `item_code=eq.${encodeURIComponent(r.item_code)}`, { selling_price: cent });
