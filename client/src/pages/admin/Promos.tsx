@@ -333,7 +333,10 @@ export function OnSaleNow() {
                 <a href={url} target="_blank" rel="noopener noreferrer" title={r.name} className={`font-extrabold truncate hover:underline ${hype ? "text-[#6D28D9]" : "text-[#0d2430]"}`}>{r.name}</a>
                 {hype && <span className="shrink-0 text-[8px] font-black text-[#6D28D9] bg-[#EDE4FB] rounded px-1.5 py-0.5 tracking-wide">HYPE</span>}
               </span>
-              <span className="text-gray-400 font-bold truncate text-[11px]" title={r.sku || ""}>{r.sku || "—"}</span>
+              {r.sku
+                ? <a href={url} target="_blank" rel="noopener noreferrer" title={`Open ${r.sku} on the website`}
+                     className="text-[#1155CC] underline underline-offset-2 font-bold truncate text-[11px] hover:text-[#0d2430]">{r.sku} ↗</a>
+                : <span className="text-gray-300 text-[11px]">—</span>}
               <span className="text-gray-500 font-bold truncate">{r.size}</span>
               <span className="text-right font-bold text-gray-400 line-through">{fmt(r.srp)}</span>
               <span className="text-right font-bold text-gray-600">{hasCost ? fmt(r.unit_cost) : "—"}</span>

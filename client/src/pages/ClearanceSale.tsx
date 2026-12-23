@@ -15,7 +15,7 @@ function normalizeSize(s: string): string {
   return isNaN(num) ? n.toUpperCase() : String(num);
 }
 
-export default function ClearanceSale() {
+export default function ClearanceSale({ xmas = false }: { xmas?: boolean } = {}) {
   const [, setLocation] = useLocation();
   const { data: raw, isLoading, error, refetch } = useInventory();
   const { toggle, isWishlisted } = useWishlist();
@@ -41,6 +41,19 @@ export default function ClearanceSale() {
   const cdD = Math.floor(left / 86400000), cdH = Math.floor((left % 86400000) / 3600000),
         cdM = Math.floor((left % 3600000) / 60000), cdS = Math.floor((left % 60000) / 1000);
   const eventLabel = /12\s*[\/.]\s*12/.test(eventName) ? "12.12" : "SALE";
+
+  // 🎄 Christmas Sale hero — standalone, time-boxed to Dec 26, 1:00 AM Manila.
+  // Takes priority over the event/clearance hero while live, then reverts.
+  const XMAS_END = "2026-12-26T01:00:00+08:00";
+  const [xLeft, setXLeft] = useState(() => Math.max(new Date(XMAS_END).getTime() - Date.now(), 0));
+  useEffect(() => {
+    if (!xmas) return;
+    const tick = () => setXLeft(Math.max(new Date(XMAS_END).getTime() - Date.now(), 0));
+    tick(); const t = setInterval(tick, 1000); return () => clearInterval(t);
+  }, [xmas]);
+  const showXmas = xmas && xLeft > 0;
+  const xD = Math.floor(xLeft / 86400000), xH = Math.floor((xLeft % 86400000) / 3600000),
+        xM = Math.floor((xLeft % 3600000) / 60000), xS = Math.floor((xLeft % 60000) / 1000);
 
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("discount-high");
@@ -99,7 +112,39 @@ export default function ClearanceSale() {
   return (
     <div className="min-h-screen bg-white">
       {/* Header band */}
-      {showEvent ? (
+      {showXmas ? (
+        <div className="relative overflow-hidden px-5 md:px-10 py-12 md:py-16"
+          style={{ background: "radial-gradient(1000px 360px at 82% -10%, rgba(21,122,74,.55), transparent 60%), linear-gradient(135deg,#7f1414,#b91c1c 55%,#8f1818)" }}>
+          <div className="max-w-[1400px] mx-auto">
+            <p className="text-[10px] font-black tracking-[.22em] uppercase text-[#f5d98a] mb-3 flex items-center gap-1.5">
+              🎄 Christmas Sale · while stocks last
+            </p>
+            <h1 className="font-black tracking-[-.03em] leading-[.9] text-white" style={{ fontSize: "clamp(44px,10vw,112px)" }}>
+              The <span style={{ color: "#f5d98a" }}>Christmas</span> Sale
+            </h1>
+            <p className="mt-4 text-sm font-extrabold text-white">
+              UP TO <span className="text-[#f5d98a]">{maxDiscount}% OFF</span> — COD nationwide · while stocks last
+            </p>
+            {/* countdown to Dec 26, 1:00 AM */}
+            <div className="mt-7">
+              <p className="text-[10px] tracking-[.2em] uppercase text-white/70 font-extrabold mb-2">⏳ Ends Dec 26, 1:00 AM</p>
+              <div className="flex gap-2 md:gap-2.5 items-center">
+                {[["Days", xD], ["Hrs", xH], ["Min", xM], ["Sec", xS]].map(([lbl, v], i) => (
+                  <div key={lbl as string} className="flex items-center gap-2 md:gap-2.5">
+                    {i > 0 && <span className="text-3xl md:text-4xl font-black text-white/25">:</span>}
+                    <div className="rounded-2xl text-center px-1.5 py-2.5 md:py-3 min-w-[64px] md:min-w-[80px]"
+                      style={{ background: "rgba(0,0,0,.28)", border: "1px solid rgba(255,255,255,.18)" }}>
+                      <b className="block font-black tabular-nums leading-none text-white" style={{ fontSize: "clamp(26px,6vw,46px)" }}>{two(v as number)}</b>
+                      <span className="block mt-1.5 text-[9px] tracking-[.16em] uppercase text-white/60 font-extrabold">{lbl}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <p className="text-white/55 text-xs mt-6 font-semibold">{isLoading ? "Loading…" : `${filtered.length} deals live`}</p>
+          </div>
+        </div>
+      ) : showEvent ? (
         <div className="relative overflow-hidden bg-[#0a0a0a] px-5 md:px-10 py-12 md:py-16"
           style={{ backgroundImage: "radial-gradient(1000px 360px at 82% -10%, rgba(234,88,12,.5), transparent 60%), radial-gradient(760px 420px at -8% 125%, rgba(220,38,38,.42), transparent 55%)" }}>
           <div className="max-w-[1400px] mx-auto">

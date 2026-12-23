@@ -31,7 +31,7 @@ export default function XmasBar() {
   const h = Math.floor((left % 86400000) / 3600000);
   const m = Math.floor((left % 3600000) / 60000);
   const s = Math.floor((left % 60000) / 1000);
-  const go = () => setLocation("/clearance");
+  const go = () => setLocation("/christmas");
 
   const Unit = ({ v, l }: { v: number; l: string }) => (
     <span className="inline-flex flex-col items-center justify-center bg-black/25 border border-white/15 rounded-md px-1.5 py-0.5 min-w-[34px] leading-none">
