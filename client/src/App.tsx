@@ -40,6 +40,7 @@ import TermsOfService from "./pages/TermsOfService";
 import OrderForm from "./pages/OrderForm";
 import Header from "./components/Header";
 import FlashBar from "./components/FlashBar";
+import XmasBar from "./components/XmasBar";
 import Footer from "./components/Footer";
 import CartDrawer from "./components/CartDrawer";
 import ChatWidget from "./components/ChatWidget";
@@ -68,6 +69,7 @@ function Router() {
 
   return (
     <>
+      {!isBare && <XmasBar />}
       {!isBare && <FlashBar />}
       {!isBare && <Header />}
       <Switch>
