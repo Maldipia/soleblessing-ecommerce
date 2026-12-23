@@ -218,6 +218,7 @@ export function OnSaleNow() {
   const [deep, setDeep] = useState(false);
   const [shown, setShown] = useState(60);
   const [busy, setBusy] = useState<string | null>(null);
+  const [edit, setEdit] = useState<Record<string, string>>({}); // in-progress Xmas price edits (pesos)
 
   const load = async () => {
     setLoading(true);
@@ -247,6 +248,7 @@ export function OnSaleNow() {
   });
   const retail = filtered.reduce((s, r) => s + r.selling_price, 0);
   const deepest = filtered.reduce((m, r) => Math.max(m, pct(r)), 0);
+  const belowCost = filtered.filter(r => (r.unit_cost || 0) > 0 && r.selling_price < r.unit_cost).length;
 
   const removeFromSale = async (r: any) => {
     const was = wasMap[r.item_code];
@@ -261,6 +263,30 @@ export function OnSaleNow() {
     finally { setBusy(null); }
   };
 
+  // Christmas worksheet: edit the Xmas price (pesos) → posts live as the new
+  // selling_price (centavos). No Save button: commits on blur / Enter. Guards
+  // against empty/zero (reverts) and below-cost (confirm). Logged via sb.update.
+  const commitXmas = async (r: any, raw: string) => {
+    const clear = () => setEdit(e => { const n = { ...e }; delete n[r.item_code]; return n; });
+    const pesos = Math.round(parseFloat(raw));
+    if (!pesos || pesos <= 0) { clear(); return; }      // invalid → revert to posted
+    const cent = pesos * 100;
+    if (cent === r.selling_price) { clear(); return; }  // unchanged → no write
+    if ((r.unit_cost || 0) > 0 && cent < r.unit_cost &&
+        !confirm(`${r.name} · ${r.size} · ${r.item_code}\n\nPost ${fmt(cent)} live? That is BELOW cost (${fmt(r.unit_cost)}) — net −${fmt(r.unit_cost - cent)}.`)) {
+      clear(); return;
+    }
+    setBusy(r.item_code);
+    try {
+      await sb.update("sb_inventory", `item_code=eq.${encodeURIComponent(r.item_code)}`, { selling_price: cent });
+      toast.success(`${r.item_code} → ${fmt(cent)} · live on site in ~1 min`);
+      setRows(rs => rs.map(x => x.item_code === r.item_code ? { ...x, selling_price: cent } : x)
+                      .filter(x => (x.srp || 0) > (x.selling_price || 0))); // drops off if ≥ SRP
+      clear();
+    } catch (e: any) { toast.error("Failed: " + (e.message || e)); clear(); }
+    finally { setBusy(null); }
+  };
+
   return (
     <div className="mt-10">
       <h2 className="text-sm font-black uppercase tracking-wider text-[#0d2430] mb-3">🏷️ On Sale Now <span className="text-gray-400 font-bold normal-case">— every pair below SRP (this IS the 12/12 list)</span></h2>
@@ -268,6 +294,7 @@ export function OnSaleNow() {
         <div><p className="text-[9px] font-bold uppercase tracking-[.12em] text-white/60">Pairs on sale</p><p className="text-base font-black">{filtered.length.toLocaleString()}</p></div>
         <div><p className="text-[9px] font-bold uppercase tracking-[.12em] text-white/60">Retail if all sold</p><p className="text-base font-black">{fmt(retail)}</p></div>
         <div><p className="text-[9px] font-bold uppercase tracking-[.12em] text-white/60">Deepest cut</p><p className="text-base font-black text-[#C9A84C]">-{deepest}%</p></div>
+        <div><p className="text-[9px] font-bold uppercase tracking-[.12em] text-white/60">Below cost</p><p className={`text-base font-black ${belowCost ? "text-[#ff8f8f]" : "text-white"}`}>{belowCost}</p></div>
       </div>
       <div className="flex gap-2 flex-wrap items-center mb-3">
         <input value={q} onChange={e => { setQ(e.target.value); setShown(60); }} placeholder="🔍 Search name, code, SKU…"
@@ -276,26 +303,45 @@ export function OnSaleNow() {
         <button onClick={() => setDeep(true)} className={`px-3.5 py-2 rounded-full text-xs font-bold border ${deep ? "bg-[#0d2430] text-white border-[#0d2430]" : "bg-white text-gray-500 border-gray-200"}`}>-50% and deeper</button>
       </div>
       <div className="bg-white border border-gray-100 rounded-2xl overflow-x-auto">
-        <div className="min-w-[900px]">
-          <div className="grid grid-cols-[86px_1fr_70px_90px_90px_64px_100px_44px] items-center gap-x-3 px-4 h-9 bg-gray-50/80 text-[9px] font-black uppercase tracking-[.12em] text-gray-400">
+        <div className="min-w-[1120px]">
+          <div className="grid grid-cols-[76px_1fr_46px_82px_82px_84px_50px_98px_86px_40px] items-center gap-x-3 px-4 h-9 bg-gray-50/80 text-[9px] font-black uppercase tracking-[.12em] text-gray-400">
             <span>Code</span><span>Item</span><span>Size</span><span className="text-right">SRP</span>
-            <span className="text-right">Sale ₱</span><span className="text-right">-%</span>
-            <span className="text-right">Was</span><span className="text-center">✕</span>
+            <span className="text-right text-[#C9A84C]">Unit Cost</span><span className="text-right">Posted</span><span className="text-right">%</span>
+            <span className="text-right text-[#C9A84C]">Xmas ₱</span><span className="text-right text-[#C9A84C]">Net</span><span className="text-center">✕</span>
           </div>
           {loading && <div className="py-10 text-center text-sm text-gray-400">Loading…</div>}
-          {!loading && filtered.slice(0, shown).map(r => (
-            <div key={r.item_code} className="grid grid-cols-[86px_1fr_70px_90px_90px_64px_100px_44px] items-center gap-x-3 px-4 h-[42px] border-t border-gray-50 text-xs">
+          {!loading && filtered.slice(0, shown).map(r => {
+            const posted = Math.round(r.selling_price / 100);
+            const val = r.item_code in edit ? edit[r.item_code] : String(posted);
+            const pesos = parseFloat(val);
+            const xCent = Number.isFinite(pesos) ? Math.round(pesos * 100) : r.selling_price;
+            const hasCost = (r.unit_cost || 0) > 0;
+            const netCent = xCent - (r.unit_cost || 0);
+            return (
+            <div key={r.item_code} className="grid grid-cols-[76px_1fr_46px_82px_82px_84px_50px_98px_86px_40px] items-center gap-x-3 px-4 h-[46px] border-t border-gray-50 text-xs">
               <span className="text-[10px] font-black bg-gray-100 text-gray-500 rounded-md px-1 py-0.5 text-center truncate">{r.item_code}</span>
               <span className="font-extrabold truncate">{r.name}</span>
               <span className="text-gray-500 font-bold truncate">{r.size}</span>
               <span className="text-right font-bold text-gray-400 line-through">{fmt(r.srp)}</span>
+              <span className="text-right font-bold text-gray-600">{hasCost ? fmt(r.unit_cost) : "—"}</span>
               <span className="text-right font-black text-red-600">{fmt(r.selling_price)}</span>
               <span className="text-right font-black text-green-600">-{pct(r)}%</span>
-              <span className="text-right font-bold text-gray-400 text-[11px]">{wasMap[r.item_code] && wasMap[r.item_code] > r.selling_price ? fmt(wasMap[r.item_code]) : "—"}</span>
+              <span className="text-right">
+                <input inputMode="numeric" value={val} disabled={busy === r.item_code}
+                  onChange={e => { const v = e.target.value.replace(/[^\d]/g, ""); setEdit(m => ({ ...m, [r.item_code]: v })); }}
+                  onFocus={e => e.currentTarget.select()}
+                  onKeyDown={e => { if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur(); }}
+                  onBlur={() => commitXmas(r, val)}
+                  className="w-full text-right font-black text-[#0d2430] border-[1.5px] border-[#C9A84C] bg-[#FFFDF5] rounded-lg px-2 py-1.5 outline-none focus:border-[#0d2430] focus:bg-white disabled:opacity-50" />
+              </span>
+              <span className={`text-right font-black ${!hasCost ? "text-gray-400" : netCent < 0 ? "text-red-600" : "text-green-700"}`}>
+                {!hasCost ? "—" : (netCent >= 0 ? "+" : "−") + fmt(Math.abs(netCent))}
+              </span>
               <button title="Remove from sale" disabled={busy === r.item_code} onClick={() => removeFromSale(r)}
-                className="h-[30px] w-[34px] rounded-lg border-[1.5px] border-red-200 text-red-500 text-[13px] font-black hover:bg-red-50 disabled:opacity-40">✕</button>
+                className="h-[30px] w-[32px] rounded-lg border-[1.5px] border-red-200 text-red-500 text-[13px] font-black hover:bg-red-50 disabled:opacity-40">✕</button>
             </div>
-          ))}
+            );
+          })}
           {!loading && filtered.length === 0 && <div className="py-10 text-center text-sm text-gray-400">No pairs on sale match.</div>}
         </div>
         {filtered.length > shown && (
@@ -304,7 +350,7 @@ export function OnSaleNow() {
           </div>
         )}
       </div>
-      <p className="text-[10px] text-gray-400 mt-2">✕ restores the "Was" price (before the 12/12 cuts) or SRP when none is on record. Changes are logged and reach the website in ~1 minute.</p>
+      <p className="text-[10px] text-gray-400 mt-2">Type a <b>Xmas ₱</b> and tab out (or press Enter) — it posts live as the new sale price; <b>Net</b> = Xmas − Unit Cost (red = below cost, asks to confirm). ✕ pulls the pair out of the sale. All changes are logged and reach the website in ~1 minute.</p>
     </div>
   );
 }
