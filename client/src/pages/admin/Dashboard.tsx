@@ -2646,6 +2646,7 @@ export default function AdminDashboard() {
     sbOrders.forEach(o=>{
       if(o.status==="cancelled")return;
       if(o.payment_status!=="verified")return;   // unpaid = not a sale yet
+      if(String(o.created_at||"").slice(0,7)<"2025-01")return;  // sales report starts Jan 2025 — ignore older/legacy rows
       (o.items||[]).forEach((it:any,idx:number)=>{
         if(it.refunded)return;                    // refunded line = not a sale
         out.push({
