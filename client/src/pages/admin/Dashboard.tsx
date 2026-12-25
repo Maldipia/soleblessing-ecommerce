@@ -2446,6 +2446,7 @@ export default function AdminDashboard() {
   },[soShown]);
   const [payEntries,setPayEntries]=useState<any[]>([]);
   const [payBusy,setPayBusy]=useState(false);
+  const [balBusy,setBalBusy]=useState(false);
   const [payForm,setPayForm]=useState<any>(null); // null = form closed
   const loadPayEntries=async(orderNumber:string)=>{
     try{
@@ -2493,6 +2494,27 @@ export default function AdminDashboard() {
       const out=await r.json().catch(()=>({} as any));
       if(r.ok&&out.url) window.open(out.url,"_blank"); else toast.error(out.error||"could not open attachment");
     }catch{toast.error("could not open attachment");}
+  };
+  // Email the customer a branded "balance due" invoice for whatever is still
+  // owed (Total − VERIFIED payments). Manual, owner-triggered; never auto-sends.
+  const sendBalanceDue=async(o:any)=>{
+    const vp=payEntries.filter((e:any)=>e.status==="verified").reduce((s:number,e:any)=>s+(e.amount||0),0);
+    const bal=Math.max(0,(o.total||0)-vp);
+    if(!(bal>0)){toast.error("No balance due — verified payments already cover the total.");return;}
+    if(vp<=0){toast.error("No verified payment yet. Record & verify what the customer paid first.");return;}
+    if(!o.customer_email){toast.error("No email on this order.");return;}
+    if(!window.confirm(`Email ${o.customer_name||"the customer"} a balance-due invoice for ${fmt(bal)}?\n\nTo: ${o.customer_email}\nTotal ${fmt(o.total)} · Paid ${fmt(vp)} · Balance ${fmt(bal)}`))return;
+    setBalBusy(true);
+    try{
+      const r=await fetch("/api/send-order-email",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({...adminCred(),order_number:o.order_number,type:"balance_due"})});
+      const out=await r.json().catch(()=>({} as any));
+      if(!r.ok) throw new Error(out.error||"send failed");
+      toast.success("Balance-due email sent to "+o.customer_email);
+      sb.select("sb_order_log",`order_number=eq.${encodeURIComponent(o.order_number)}&order=created_at.desc&limit=15`)
+        .then((rows:any)=>setOrderLog(Array.isArray(rows)?rows:[])).catch(()=>{});
+    }catch(e:any){toast.error("Not sent: "+(e?.message||String(e)).slice(0,160));}
+    finally{setBalBusy(false);}
   };
   // Tab + form reset ONLY on order switch — a background orders refresh must
   // never yank the admin out of the tab they're working in.
@@ -4022,6 +4044,17 @@ export default function AdminDashboard() {
                             <div className="flex justify-between text-[11.5px] font-black text-[#0d2430]"><span>Total Amount Due</span><span>{fmt(sel.total)}</span></div>
                             <div className="flex justify-between text-[11.5px] font-black text-green-600"><span>Total Paid (verified)</span><span>{fmt(vp)}</span></div>
                             <div className="flex justify-between text-[12.5px] font-black text-red-500"><span>Remaining Balance</span><span>{fmt(Math.max(0,(sel.total||0)-vp))}</span></div>
+                          </div>;})()}
+                        {/* Email Balance Due — only when a VERIFIED partial leaves a real balance */}
+                        {(()=>{const vp=payEntries.filter((e:any)=>e.status==="verified").reduce((s:number,e:any)=>s+(e.amount||0),0);
+                          const bal=Math.max(0,(sel.total||0)-vp);
+                          if(bal<=0||vp<=0||!sel.customer_email) return null;
+                          const lastSent=(orderLog||[]).find((l:any)=>l.action==="balance_due_sent");
+                          return <div className="space-y-1">
+                            <button onClick={()=>sendBalanceDue(sel)} disabled={balBusy}
+                              className="w-full text-[12px] font-black bg-[#C9A84C] text-[#0d2430] px-3 py-2.5 rounded-xl hover:opacity-90 disabled:opacity-50">
+                              {balBusy?"Sending…":`📧 Email Balance Due (${fmt(bal)})`}</button>
+                            {lastSent&&<p className="text-[10px] text-gray-400 font-semibold text-center">Last balance reminder sent {fmtDate(lastSent.created_at)}</p>}
                           </div>;})()}
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <a href={`/upload-payment?order=${encodeURIComponent(sel.order_number)}&name=${encodeURIComponent(sel.customer_name||"")}&amount=${encodeURIComponent(String(Math.round((sel.total||0)/100)))}`}

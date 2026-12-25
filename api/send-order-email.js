@@ -70,6 +70,42 @@ export function buildInvoiceReadyHtml(o, inviteUrl, expiresAt) {
   </table></td></tr></table></body></html>`;
 }
 
+// "Balance Due" notification — CONFIDENTIAL, exactly like invoice_ready: it
+// carries NO amounts, NO order number, NO payment details. It only tells the
+// customer that a balance remains and sends them to the live invoice, where the
+// numbers and payment instructions are shown. Per Pia's rule: the amounts live
+// on the invoice only, never inside the email.
+export function buildBalanceDueHtml(o) {
+  const firstName = esc((o.customer_name || 'there').trim().split(/\s+/)[0]);
+  const payUrl = `${SITE}/invoice/${encodeURIComponent(o.order_number)}`;
+  return `<!doctype html><html><body style="margin:0;background:#ece9e4;font-family:Arial,Helvetica,sans-serif">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
+  <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden">
+    <tr><td style="background:#050f12;padding:26px 32px;text-align:center">
+      <img src="${SITE}/sb-logo.jpg" width="56" height="56" alt="SoleBlessing" style="display:inline-block;width:56px;height:56px;border-radius:50%;background:#ffffff;margin-bottom:10px">
+      <div style="color:#ffffff;font-size:22px;font-weight:900;letter-spacing:.18em">SOLE<span style="color:#C9A84C">BLESSING</span></div>
+      <div style="color:#8f969b;font-size:10px;letter-spacing:.3em;margin-top:6px;text-transform:uppercase">Sneakers &middot; Apparel &middot; Lifestyle</div>
+    </td></tr>
+    <tr><td style="padding:36px 32px 28px">
+      <div style="width:58px;height:58px;border-radius:50%;background:#faf3e3;color:#b7791f;font-size:28px;line-height:58px;text-align:center;margin:0 auto 16px">&#9993;</div>
+      <h1 style="font-size:21px;color:#0d2430;text-align:center;margin:0 0 8px">Hi ${firstName}! &#128075;</h1>
+      <p style="color:#444444;font-size:14px;text-align:center;margin:0 0 4px;line-height:1.6">Thank you for your order with SoleBlessing. Your invoice still has a remaining balance.</p>
+      <p style="color:#8a8f94;font-size:13px;text-align:center;margin:0 0 26px;line-height:1.6">Please click the button below to view your invoice and complete your payment.</p>
+      <a href="${payUrl}" style="display:block;background:#C9A84C;color:#050f12;text-decoration:none;text-align:center;padding:16px;border-radius:10px;font-size:13px;font-weight:bold;letter-spacing:.12em;text-transform:uppercase">&#128196; View My Invoice &#8594;</a>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fdf6e3;border-radius:10px;margin:22px 0 0"><tr>
+        <td style="padding:14px 18px;font-size:12.5px;color:#6b5a1e;line-height:1.7">
+          &#128196; Your full invoice details and payment instructions are on the page above. Once your payment is confirmed, we'll prepare your order for shipping right away.
+        </td>
+      </tr></table>
+      <p style="color:#8a8f94;font-size:13px;text-align:center;font-style:italic;margin:26px 0 0">Thank you for shopping with SoleBlessing!</p>
+    </td></tr>
+    <tr><td style="padding:22px 32px;text-align:center;color:#9aa0a6;font-size:11px;line-height:1.7;border-top:1px solid #f0f0f0">
+      Need help? Just reply to this email or message us at <a href="https://m.me/SoleBlessingOfficial" style="color:#8a6d25;text-decoration:none;font-weight:bold">m.me/SoleBlessingOfficial</a><br>
+      <b style="color:#C9A84C">SOLEBLESSING</b> &middot; soleblessingofficial.com &middot; Amadeo, Cavite, Philippines &#127477;&#127469;
+    </td></tr>
+  </table></td></tr></table></body></html>`;
+}
+
 // Courier-aware public tracking link; falls back to the site's own tracker.
 function trackingUrl(courier, ref, orderNumber) {
   const c = String(courier || '').toLowerCase();
@@ -152,7 +188,7 @@ function buildHtml(o, type) {
     : cod
       ? `<span style="background:#0d2430;color:#ffffff;font-size:10px;font-weight:bold;padding:4px 12px;border-radius:999px;letter-spacing:.05em">COD — PAY ON DELIVERY</span>`
       : `<span style="background:#b7791f;color:#ffffff;font-size:10px;font-weight:bold;padding:4px 12px;border-radius:999px;letter-spacing:.05em">AWAITING PAYMENT</span>`;
-  const heading = shipped ? `On the way, ${firstName}! &#128666;` : verified ? `Salamat, ${firstName}! Payment confirmed.` : `Salamat, ${firstName}! Order received.`;
+  const heading = shipped ? `On the way, ${firstName}! &#128666;` : verified ? `Thank you, ${firstName}! Payment confirmed.` : `Thank you, ${firstName}! Order received.`;
   const trackLine = shipped && (o.courier || o.tracking_reference)
     ? `${esc(o.courier || 'Courier')}${o.tracking_reference ? ` — tracking no. <a href="${trackingUrl(o.courier, o.tracking_reference, o.order_number)}" style="font-family:monospace;font-weight:bold;color:#EA580C">${esc(o.tracking_reference)}</a>` : ''}`
     : '';
@@ -239,7 +275,7 @@ export default async function handler(req, res) {
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
   const { password, order_number, type } = body || {};
-  if (!['order_received', 'payment_verified', 'shipped', 'invoice_ready'].includes(type)) return res.status(400).json({ error: 'type must be order_received, payment_verified, shipped or invoice_ready' });
+  if (!['order_received', 'payment_verified', 'shipped', 'invoice_ready', 'balance_due'].includes(type)) return res.status(400).json({ error: 'type must be order_received, payment_verified, shipped, invoice_ready or balance_due' });
 
   const cred = await guardedVerify(req, { password, token: body && body.token }, 'send-order-email');
   if (!isOwnerOrManager(cred)) return res.status(401).json({ error: 'unauthorized' });
@@ -263,6 +299,20 @@ export default async function handler(req, res) {
       const host = req.headers['x-forwarded-host'] || req.headers.host || 'www.soleblessingofficial.com';
       subject = 'Your SoleBlessing online invoice is ready';
       html = buildInvoiceReadyHtml(o, `https://${host}/invoice/t/${tok.token}`, tok.expires_at);
+    } else if (type === 'balance_due') {
+      // Balance = order total − SUM of VERIFIED payment-ledger entries. We send
+      // only when a real, verified shortfall exists, so a customer who paid the
+      // honored/correct amount (balance 0) can never be chased.
+      const pres = await fetch(`${SUPABASE_URL}/rest/v1/sb_payment_entries?order_number=eq.${encodeURIComponent(order_number)}&status=eq.verified&select=amount`, { headers: H });
+      const paidRows = pres.ok ? await pres.json() : [];
+      const paid = (Array.isArray(paidRows) ? paidRows : []).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      const balance = Math.round((o.total || 0) - paid);
+      if (!(balance > 0)) return res.status(422).json({ error: 'no balance due — verified payments already cover the total' });
+      if (paid <= 0) return res.status(422).json({ error: 'no verified payment yet — record/verify what the customer paid first, then send the balance' });
+      // No amount in the subject or body — per Pia's rule, numbers live only on
+      // the live invoice. balance/paid are used solely for the send guard above.
+      subject = 'You have a balance to settle on your SoleBlessing order';
+      html = buildBalanceDueHtml(o);
     } else {
       subject = type === 'shipped'
         ? `Your order is on the way! ${o.courier ? o.courier + ' ' : ''}${o.tracking_reference || ''} — ${o.order_number} · SoleBlessing`
@@ -287,6 +337,7 @@ export default async function handler(req, res) {
       const okAction = type === 'shipped' ? 'shipping_email_sent'
         : type === 'invoice_ready' ? 'invoice_email_sent'
         : type === 'payment_verified' ? 'payment_email_sent'
+        : type === 'balance_due' ? 'balance_due_sent'
         : 'confirmation_email_sent';
       await fetch(`${SUPABASE_URL}/rest/v1/sb_order_log`, {
         method: 'POST', headers: H,
@@ -310,6 +361,7 @@ export default async function handler(req, res) {
 
     const stamp = type === 'shipped' ? { tracking_sent_at: new Date().toISOString() }
       : (type === 'payment_verified' || type === 'invoice_ready') ? { invoice_sent_at: new Date().toISOString() }
+      : type === 'balance_due' ? {}  // no dedicated column — tracked via sb_order_log (balance_due_sent)
       : { confirmation_sent_at: new Date().toISOString() };
     await fetch(`${SUPABASE_URL}/rest/v1/sb_orders?order_number=eq.${encodeURIComponent(order_number)}`, {
       method: 'PATCH', headers: H, body: JSON.stringify({ ...stamp, updated_at: new Date().toISOString() }),
