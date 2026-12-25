@@ -73,7 +73,7 @@ function Donut({ data, total, center }: { data: { k: string; n: number }[]; tota
 }
 
 export default function AdminVisitors() {
-  const [range, setRange] = useState<Range>("7d");
+  const [range, setRange] = useState<Range>("today");
   const [cFrom, setCFrom] = useState(""); const [cTo, setCTo] = useState("");
   const [sum, setSum] = useState<any>(null);
   const [loading, setLoading] = useState(true);
