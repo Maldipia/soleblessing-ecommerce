@@ -101,14 +101,23 @@ export default async function handler(req, res) {
   const cred = await verifyCredential({ password, token });
   const staff = cred?.kind === 'staff' ? cred.staff : null;
   if (!cred) {
-    // failed authentication: record it, count it, lock the IP if over limits
-    rl.fails.push(Date.now());
-    await logAuthEvent(ip, false, null, op);
-    const dbFails = rl.fails.length >= MEM_MAX_FAILS ? DB_MAX_FAILS : await recentDbFails(ip);
-    if (rl.fails.length >= MEM_MAX_FAILS || dbFails >= DB_MAX_FAILS) {
-      rl.lockUntil = Date.now() + LOCK_MS;
-      return reject429(res, rl.lockUntil);
+    // Only real password/PIN guesses count toward the brute-force lock.
+    // An expired/invalid session TOKEN must NOT lock the IP — otherwise a
+    // stale token auto-fires failed data calls on page load and locks the
+    // owner out of their own login. Session tokens are HMAC-signed and not
+    // brute-forceable, so excluding them opens no guessing vector.
+    const triedPassword = password != null && password !== '';
+    if (triedPassword) {
+      // failed login attempt: record it, count it, lock the IP if over limits
+      rl.fails.push(Date.now());
+      await logAuthEvent(ip, false, null, op);
+      const dbFails = rl.fails.length >= MEM_MAX_FAILS ? DB_MAX_FAILS : await recentDbFails(ip);
+      if (rl.fails.length >= MEM_MAX_FAILS || dbFails >= DB_MAX_FAILS) {
+        rl.lockUntil = Date.now() + LOCK_MS;
+        return reject429(res, rl.lockUntil);
+      }
     }
+    // expired/invalid token (no password supplied) → just prompt re-login
     return res.status(401).json({ error: 'unauthorized' });
   }
 
