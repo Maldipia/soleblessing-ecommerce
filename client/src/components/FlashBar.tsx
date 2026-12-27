@@ -48,7 +48,7 @@ export default function FlashBar() {
   // e.g. the 12/12 clearance where the DB prices themselves ARE the sale.
   // Routes to the Sale page instead of the single-product flash landing.
   const isEvent = !flash.sku && !flash.price && !flash.percent;
-  const eventBadge = /12\s*[\/.]\s*12/.test(flash.name) ? "12.12" : /year[\s-]*end/i.test(flash.name) ? "YEAR-END" : "BIG";
+  const eventBadge = /12\s*[\/.]\s*12/.test(flash.name) ? "12.12" : /last\s*pair/i.test(flash.name) ? "LAST PAIR" : /year[\s-]*end/i.test(flash.name) ? "YEAR-END" : "BIG";
   const go = () => setLocation(isEvent ? "/clearance" : "/flash-sale");
   if (location === "/flash-sale") return null; // the landing page has its own hero/countdown
   const flashPrice = flash.price || (flash.origPrice && flash.percent ? Math.floor(flash.origPrice * (100 - flash.percent) / 100) : 0);
@@ -84,7 +84,7 @@ export default function FlashBar() {
                 <p className="font-black text-sm sm:text-base sm:truncate">⚡ {flash.name}{!isEvent && `: ${flash.productName || flash.sku}`}</p>
                 <p className="text-xs text-white/60 mt-0.5">
                   {isEvent
-                    ? <>Clearance prices live now · ends <b className="text-white">{new Date(flash.endsAt).toLocaleDateString("en-PH", { month: "short", day: "numeric" })}</b> · while stocks last</>
+                    ? <>{eventBadge === "LAST PAIR" ? "Last pair. Big deals. Your size might still be here" : "Clearance prices live now"} · ends <b className="text-white">{new Date(flash.endsAt).toLocaleDateString("en-PH", { month: "short", day: "numeric" })}</b>{eventBadge === "LAST PAIR" ? "" : " · while stocks last"}</>
                     : <>
                         {flash.origPrice ? <span className="line-through mr-1">{fmt(flash.origPrice)}</span> : null}
                         {flashPrice ? <b className="text-white not-italic">{fmt(flashPrice)}</b> : `${flash.percent}% OFF`} · ends {new Date(flash.endsAt).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })} · while stocks last

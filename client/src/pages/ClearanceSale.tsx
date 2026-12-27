@@ -40,7 +40,7 @@ export default function ClearanceSale({ xmas = false }: { xmas?: boolean } = {})
   const two = (n: number) => String(n).padStart(2, "0");
   const cdD = Math.floor(left / 86400000), cdH = Math.floor((left % 86400000) / 3600000),
         cdM = Math.floor((left % 3600000) / 60000), cdS = Math.floor((left % 60000) / 1000);
-  const eventLabel = /12\s*[\/.]\s*12/.test(eventName) ? "12.12" : /year[\s-]*end/i.test(eventName) ? "YEAR-END" : "BIG";
+  const eventLabel = /12\s*[\/.]\s*12/.test(eventName) ? "12.12" : /last\s*pair/i.test(eventName) ? "LAST PAIR" : /year[\s-]*end/i.test(eventName) ? "YEAR-END" : "BIG";
 
   // 🎄 Christmas Sale hero — standalone, time-boxed to Dec 26, 1:00 AM Manila.
   // Takes priority over the event/clearance hero while live, then reverts.
@@ -149,7 +149,7 @@ export default function ClearanceSale({ xmas = false }: { xmas?: boolean } = {})
           style={{ backgroundImage: "radial-gradient(1000px 360px at 82% -10%, rgba(234,88,12,.5), transparent 60%), radial-gradient(760px 420px at -8% 125%, rgba(220,38,38,.42), transparent 55%)" }}>
           <div className="max-w-[1400px] mx-auto">
             <p className="text-[10px] font-black tracking-[.22em] uppercase text-[#FF5A1F] mb-3 flex items-center gap-1.5">
-              <Flame className="h-3.5 w-3.5" /> Clearance · while stocks last
+              <Flame className="h-3.5 w-3.5" /> {eventLabel === "LAST PAIR" ? "Your size might still be here" : "Clearance · while stocks last"}
             </p>
             <h1 className="font-black tracking-[-.03em] leading-[.85] text-white"
               style={{ fontSize: "clamp(58px,13vw,150px)",
