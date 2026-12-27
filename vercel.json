@@ -47,6 +47,9 @@
     },
     "api/send-order-email.js": {
       "maxDuration": 60
+    },
+    "api/revert-expired-sales.js": {
+      "maxDuration": 60
     }
   },
   "rewrites": [
@@ -83,6 +86,10 @@
     {
       "path": "/api/daily-report",
       "schedule": "10 16 * * *"
+    },
+    {
+      "path": "/api/revert-expired-sales",
+      "schedule": "*/15 * * * *"
     }
   ]
 }
