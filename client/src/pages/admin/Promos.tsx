@@ -222,6 +222,7 @@ export function OnSaleNow() {
   const [busy, setBusy] = useState<string | null>(null);
   const [edit, setEdit] = useState<Record<string, string>>({}); // in-progress Xmas price edits (pesos)
   const [countdown, setCountdown] = useState<any>(null); // active countdown campaign (sb_flash_sales)
+  const [groupEdit, setGroupEdit] = useState<Record<string, string>>({}); // per-SKU "set all sizes" price (pesos)
 
   const load = async () => {
     setLoading(true);
@@ -264,6 +265,16 @@ export function OnSaleNow() {
   const retail = filtered.reduce((s, r) => s + r.selling_price, 0);
   const deepest = filtered.reduce((m, r) => Math.max(m, pct(r)), 0);
   const belowCost = filtered.filter(r => (r.unit_cost || 0) > 0 && r.selling_price < r.unit_cost).length;
+  // group the (already SKU-sorted) list into one block per SKU (sizes together)
+  const groups: [string, any[]][] = (() => {
+    const m = new Map<string, any[]>();
+    for (const r of filtered) {
+      const k = (r.sku && String(r.sku).trim()) ? String(r.sku).trim() : "name::" + (r.name || r.item_code);
+      if (!m.has(k)) m.set(k, []);
+      m.get(k)!.push(r);
+    }
+    return [...m.entries()];
+  })();
 
   const removeFromSale = async (r: any) => {
     const target = (r.clearance_price && r.clearance_price > r.selling_price)
@@ -300,9 +311,28 @@ export function OnSaleNow() {
     finally { setBusy(null); }
   };
 
+  // Set one Countdown price for every size of a SKU at once.
+  const applyGroupPrice = async (key: string, items: any[], raw: string) => {
+    const pesos = Math.round(parseFloat(raw));
+    if (!pesos || pesos <= 0) return;
+    const cent = pesos * 100;
+    if (!confirm(`Set Countdown Sale ₱${pesos.toLocaleString()} for ALL ${items.length} size(s) of ${items[0].name}?`)) return;
+    setBusy("group:" + key);
+    try {
+      const codes = items.map(i => i.item_code).join(",");
+      await sb.update("sb_inventory", `item_code=in.(${codes})`, { selling_price: cent });
+      toast.success(`${items[0].name}: ${items.length} size(s) → ${fmt(cent)} · live in ~1 min`);
+      const inGroup = new Set(items.map(i => i.item_code));
+      setRows(rs => rs.map(x => inGroup.has(x.item_code) ? { ...x, selling_price: cent } : x)
+                      .filter(x => (x.srp || 0) > (x.selling_price || 0))); // drops off if ≥ SRP
+      setGroupEdit(g => { const n = { ...g }; delete n[key]; return n; });
+    } catch (e: any) { toast.error("Failed: " + (e.message || e)); }
+    finally { setBusy(null); }
+  };
+
   return (
     <div className="mt-10">
-      <h2 className="text-sm font-black uppercase tracking-wider text-[#0d2430] mb-3">🏷️ On Sale Now <span className="text-gray-400 font-bold normal-case">— every pair below SRP (this IS the 12/12 list)</span></h2>
+      <h2 className="text-sm font-black uppercase tracking-wider text-[#0d2430] mb-3">🏷️ On Sale Now <span className="text-gray-400 font-bold normal-case">— grouped by SKU · every pair below SRP</span></h2>
       <div className="bg-[#0d2430] text-white rounded-2xl px-5 py-3.5 flex items-center gap-7 flex-wrap mb-3">
         <div><p className="text-[9px] font-bold uppercase tracking-[.12em] text-white/60">Pairs on sale</p><p className="text-base font-black">{filtered.length.toLocaleString()}</p></div>
         <div><p className="text-[9px] font-bold uppercase tracking-[.12em] text-white/60">Retail if all sold</p><p className="text-base font-black">{fmt(retail)}</p></div>
@@ -322,68 +352,85 @@ export function OnSaleNow() {
         <button onClick={() => setDeep(false)} className={`px-3.5 py-2 rounded-full text-xs font-bold border ${!deep ? "bg-[#0d2430] text-white border-[#0d2430]" : "bg-white text-gray-500 border-gray-200"}`}>All</button>
         <button onClick={() => setDeep(true)} className={`px-3.5 py-2 rounded-full text-xs font-bold border ${deep ? "bg-[#0d2430] text-white border-[#0d2430]" : "bg-white text-gray-500 border-gray-200"}`}>-50% and deeper</button>
       </div>
-      <div className="bg-white border border-gray-100 rounded-2xl overflow-x-auto">
-        <div className="min-w-[1240px]">
-          <div className="grid grid-cols-[76px_1fr_86px_44px_78px_78px_92px_112px_58px_84px_40px] items-center gap-x-3 px-4 h-9 bg-gray-50/80 text-[9px] font-black uppercase tracking-[.12em] text-gray-400">
-            <span>Code</span><span>Item</span><span>SKU</span><span>Size</span><span className="text-right">SRP</span>
-            <span className="text-right text-[#C9A84C]">Unit Cost</span><span className="text-right">Clearance ₱</span>
-            <span className="text-right text-[#C9A84C]">Countdown Sale ₱</span><span className="text-right">% Off</span><span className="text-right text-[#C9A84C]">Net</span><span className="text-center">✕</span>
-          </div>
-          {loading && <div className="py-10 text-center text-sm text-gray-400">Loading…</div>}
-          {!loading && filtered.slice(0, shown).map((r, i, arr) => {
-            const newGroup = i === 0 || (arr[i - 1].sku || "") !== (r.sku || ""); // SKU group boundary
-            const posted = Math.round(r.selling_price / 100);
-            const val = r.item_code in edit ? edit[r.item_code] : String(posted);
-            const pesos = parseFloat(val);
-            const xCent = Number.isFinite(pesos) ? Math.round(pesos * 100) : r.selling_price;
-            const hasCost = (r.unit_cost || 0) > 0;
-            const netCent = xCent - (r.unit_cost || 0);
-            const clrCent = (r.clearance_price && r.clearance_price > r.selling_price) ? r.clearance_price : r.selling_price;
-            const sameAsClr = r.selling_price >= clrCent;
-            const hype = HYPE_RE.test(r.name || "");
-            const url = `/inventory/${encodeURIComponent(r.item_code)}`;
-            return (
-            <div key={r.item_code} className={`grid grid-cols-[76px_1fr_86px_44px_78px_78px_92px_112px_58px_84px_40px] items-center gap-x-3 px-4 h-[46px] text-xs ${newGroup ? "border-t-2 border-gray-200" : "border-t border-gray-50"}`}>
-              <a href={url} target="_blank" rel="noopener noreferrer" className="text-[10px] font-black bg-gray-100 text-gray-500 rounded-md px-1 py-0.5 text-center truncate hover:bg-gray-200">{r.item_code}</a>
-              <span className="flex items-center gap-1.5 min-w-0">
-                <a href={url} target="_blank" rel="noopener noreferrer" title={r.name} className={`font-extrabold truncate hover:underline ${hype ? "text-[#6D28D9]" : "text-[#0d2430]"}`}>{r.name}</a>
-                {hype && <span className="shrink-0 text-[8px] font-black text-[#6D28D9] bg-[#EDE4FB] rounded px-1.5 py-0.5 tracking-wide">HYPE</span>}
-              </span>
-              {r.sku
-                ? <a href={url} target="_blank" rel="noopener noreferrer" title={`Open ${r.sku} on the website`}
-                     className="text-[#1155CC] underline underline-offset-2 font-bold truncate text-[11px] hover:text-[#0d2430]">{r.sku} ↗</a>
-                : <span className="text-gray-300 text-[11px]">—</span>}
-              <span className="text-gray-500 font-bold truncate">{r.size}</span>
-              <span className="text-right font-bold text-gray-400 line-through">{fmt(r.srp)}</span>
-              <span className="text-right font-bold text-gray-600">{hasCost ? fmt(r.unit_cost) : "—"}</span>
-              <span className="text-right font-black text-[#0d2430]">{fmt(clrCent)}</span>
-              <span className="text-right">
-                <input inputMode="numeric" value={val} disabled={busy === r.item_code}
-                  onChange={e => { const v = e.target.value.replace(/[^\d]/g, ""); setEdit(m => ({ ...m, [r.item_code]: v })); }}
-                  onFocus={e => e.currentTarget.select()}
-                  onKeyDown={e => { if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur(); }}
-                  onBlur={() => commitXmas(r, val)}
-                  title={sameAsClr ? "Same as clearance — not discounted. Type a lower price to put this pair on the countdown." : ""}
-                  className={`w-full text-right font-black rounded-lg px-2 py-1.5 outline-none focus:border-[#0d2430] focus:bg-white disabled:opacity-50 ${sameAsClr ? "text-gray-400 border-[1.5px] border-dashed border-gray-300 bg-transparent" : "text-[#0d2430] border-[1.5px] border-[#C9A84C] bg-[#FFFDF5]"}`} />
-              </span>
-              <span className="text-right font-black">{pct(r) > 0 ? <span className="text-green-600">-{pct(r)}%</span> : <span className="text-gray-300">—</span>}</span>
-              <span className={`text-right font-black ${!hasCost ? "text-gray-400" : netCent < 0 ? "text-red-600" : "text-green-700"}`}>
-                {!hasCost ? "—" : (netCent >= 0 ? "+" : "−") + fmt(Math.abs(netCent))}
-              </span>
-              <button title="Remove from sale" disabled={busy === r.item_code} onClick={() => removeFromSale(r)}
-                className="h-[30px] w-[32px] rounded-lg border-[1.5px] border-red-200 text-red-500 text-[13px] font-black hover:bg-red-50 disabled:opacity-40">✕</button>
+      {loading && <div className="py-10 text-center text-sm text-gray-400">Loading…</div>}
+      {!loading && groups.length === 0 && <div className="py-10 text-center text-sm text-gray-400 bg-white border border-gray-100 rounded-2xl">No pairs on sale match.</div>}
+      <div className="space-y-3">
+        {!loading && groups.slice(0, shown).map(([key, items]) => {
+          const head = items[0];
+          const hype = HYPE_RE.test(head.name || "");
+          const clrs = items.map(clrOf);
+          const clrMin = Math.min(...clrs), clrMax = Math.max(...clrs);
+          const gval = key in groupEdit ? groupEdit[key] : "";
+          const headUrl = `/inventory/${encodeURIComponent(head.item_code)}`;
+          const gBusy = busy === "group:" + key;
+          return (
+          <div key={key} className="bg-white border border-gray-100 rounded-2xl overflow-hidden">
+            <div className="bg-[#15202b] text-white px-4 py-2.5 flex items-center gap-3 flex-wrap">
+              {head.sku
+                ? <a href={headUrl} target="_blank" rel="noopener noreferrer" className="bg-white/15 hover:bg-white/25 rounded-md px-2 py-0.5 text-[11px] font-black">{head.sku} ↗</a>
+                : <span className="bg-white/10 rounded-md px-2 py-0.5 text-[11px] font-bold text-white/50">no SKU</span>}
+              <span className={`font-black text-sm ${hype ? "text-[#c9a7ff]" : "text-white"}`}>{head.name}</span>
+              {hype && <span className="text-[8px] font-black bg-[#EDE4FB] text-[#6D28D9] rounded px-1.5 py-0.5">HYPE</span>}
+              <span className="text-[11px] text-white/55">· {items.length} size{items.length > 1 ? "s" : ""} · Clearance {clrMin === clrMax ? fmt(clrMin) : `${fmt(clrMin)}–${fmt(clrMax)}`}</span>
+              <div className="ml-auto flex items-center gap-2">
+                <span className="text-[9px] uppercase tracking-[.08em] text-white/55 font-bold hidden sm:inline">Countdown ₱ — all sizes</span>
+                <input inputMode="numeric" value={gval} placeholder="price" disabled={gBusy}
+                  onChange={e => { const v = e.target.value.replace(/[^\d]/g, ""); setGroupEdit(m => ({ ...m, [key]: v })); }}
+                  onKeyDown={e => { if (e.key === "Enter") applyGroupPrice(key, items, gval); }}
+                  className="w-[92px] text-right font-black text-[#0d2430] border-[1.6px] border-[#C9A84C] bg-[#FFFDF5] rounded-lg px-2 py-1.5 outline-none disabled:opacity-50" />
+                <button disabled={gBusy || !gval} onClick={() => applyGroupPrice(key, items, gval)}
+                  className="bg-[#C9A84C] text-[#15202b] rounded-lg px-3 py-1.5 text-[11px] font-black hover:brightness-95 disabled:opacity-40">Apply to {items.length}</button>
+              </div>
             </div>
-            );
-          })}
-          {!loading && filtered.length === 0 && <div className="py-10 text-center text-sm text-gray-400">No pairs on sale match.</div>}
-        </div>
-        {filtered.length > shown && (
-          <div className="p-3 border-t border-gray-50 text-center">
-            <button onClick={() => setShown(x => x + 120)} className="text-xs font-black text-[#C9A84C] hover:underline">Show more ({filtered.length - shown} left)</button>
+            <div className="overflow-x-auto"><div className="min-w-[720px]">
+              <div className="grid grid-cols-[82px_58px_88px_98px_120px_62px_92px_44px] items-center gap-x-3 px-4 h-8 bg-gray-50/80 text-[9px] font-black uppercase tracking-[.1em] text-gray-400">
+                <span>Code</span><span>Size</span><span className="text-right">SRP</span><span className="text-right">Clearance ₱</span><span className="text-right text-[#C9A84C]">Countdown Sale ₱</span><span className="text-right">% Off</span><span className="text-right text-[#C9A84C]">Net</span><span className="text-center">✕</span>
+              </div>
+              {items.map(r => {
+                const posted = Math.round(r.selling_price / 100);
+                const val = r.item_code in edit ? edit[r.item_code] : String(posted);
+                const pesos = parseFloat(val);
+                const xCent = Number.isFinite(pesos) ? Math.round(pesos * 100) : r.selling_price;
+                const hasCost = (r.unit_cost || 0) > 0;
+                const netCent = xCent - (r.unit_cost || 0);
+                const clrCent = clrOf(r);
+                const sameAsClr = r.selling_price >= clrCent;
+                const rUrl = `/inventory/${encodeURIComponent(r.item_code)}`;
+                return (
+                <div key={r.item_code} className="grid grid-cols-[82px_58px_88px_98px_120px_62px_92px_44px] items-center gap-x-3 px-4 h-[44px] text-xs border-t border-gray-50">
+                  <a href={rUrl} target="_blank" rel="noopener noreferrer" className="text-[10px] font-black bg-gray-100 text-gray-500 rounded-md px-1 py-0.5 text-center truncate hover:bg-gray-200">{r.item_code}</a>
+                  <span className="font-bold text-gray-600">{r.size}</span>
+                  <span className="text-right font-bold text-gray-400 line-through">{fmt(r.srp)}</span>
+                  <span className="text-right font-black text-[#0d2430]">{fmt(clrCent)}</span>
+                  <span className="text-right">
+                    <input inputMode="numeric" value={val} disabled={busy === r.item_code}
+                      onChange={e => { const v = e.target.value.replace(/[^\d]/g, ""); setEdit(m => ({ ...m, [r.item_code]: v })); }}
+                      onFocus={e => e.currentTarget.select()}
+                      onKeyDown={e => { if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur(); }}
+                      onBlur={() => commitXmas(r, val)}
+                      title={sameAsClr ? "Same as clearance — not discounted. Type a lower price to put this size on the countdown." : ""}
+                      className={`w-full text-right font-black rounded-lg px-2 py-1.5 outline-none focus:border-[#0d2430] focus:bg-white disabled:opacity-50 ${sameAsClr ? "text-gray-400 border-[1.5px] border-dashed border-gray-300 bg-transparent" : "text-[#0d2430] border-[1.5px] border-[#C9A84C] bg-[#FFFDF5]"}`} />
+                  </span>
+                  <span className="text-right font-black">{pct(r) > 0 ? <span className="text-green-600">-{pct(r)}%</span> : <span className="text-gray-300">—</span>}</span>
+                  <span className={`text-right font-black ${!hasCost ? "text-gray-400" : netCent < 0 ? "text-red-600" : "text-green-700"}`}>
+                    {!hasCost ? "—" : (netCent >= 0 ? "+" : "−") + fmt(Math.abs(netCent))}
+                  </span>
+                  <button title="Remove from sale" disabled={busy === r.item_code} onClick={() => removeFromSale(r)}
+                    className="h-[28px] w-[30px] rounded-lg border-[1.5px] border-red-200 text-red-500 text-[13px] font-black hover:bg-red-50 disabled:opacity-40">✕</button>
+                </div>
+                );
+              })}
+            </div></div>
           </div>
-        )}
+          );
+        })}
       </div>
-      <p className="text-[10px] text-gray-400 mt-2"><b>Clearance ₱</b> is the normal price (the fallback). <b>Countdown Sale ₱</b> defaults to clearance (dashed box = not discounted) — type a lower price only on the pairs you want on the countdown, then tab out / Enter to post it live. <b>% Off</b> is vs clearance. When the countdown ends, prices revert to Clearance. <b>Net</b> = Countdown − Unit Cost. ✕ restores the pair to its clearance price. Changes reach the website in ~1 minute.</p>
+      {!loading && groups.length > shown && (
+        <div className="p-3 text-center">
+          <button onClick={() => setShown(x => x + 40)} className="text-xs font-black text-[#C9A84C] hover:underline">Show more ({groups.length - shown} SKUs left)</button>
+        </div>
+      )}
+      <p className="text-[10px] text-gray-400 mt-2">Each <b>SKU</b> is one block with all its sizes. Set the <b>Countdown ₱ for every size at once</b> using the gold box + Apply in the block header, or edit a single size's box below. <b>Clearance ₱</b> is the normal price (the fallback); <b>Countdown Sale ₱</b> defaults to clearance (dashed = not discounted). <b>% Off</b> is vs clearance; when the countdown ends, prices revert to clearance. <b>Net</b> = Countdown − Unit Cost. ✕ restores a pair to its clearance price. Changes reach the website in ~1 minute.</p>
     </div>
   );
 }
