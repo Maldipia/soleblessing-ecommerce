@@ -40,7 +40,7 @@ export default function ClearanceSale({ xmas = false }: { xmas?: boolean } = {})
   const two = (n: number) => String(n).padStart(2, "0");
   const cdD = Math.floor(left / 86400000), cdH = Math.floor((left % 86400000) / 3600000),
         cdM = Math.floor((left % 3600000) / 60000), cdS = Math.floor((left % 60000) / 1000);
-  const eventLabel = /12\s*[\/.]\s*12/.test(eventName) ? "12.12" : "SALE";
+  const eventLabel = /12\s*[\/.]\s*12/.test(eventName) ? "12.12" : /year[\s-]*end/i.test(eventName) ? "YEAR-END" : "BIG";
 
   // 🎄 Christmas Sale hero — standalone, time-boxed to Dec 26, 1:00 AM Manila.
   // Takes priority over the event/clearance hero while live, then reverts.
