@@ -76,7 +76,8 @@ function Router() {
         <Route path={"/"} component={Home} />
         <Route path={"/products"} component={Products} />
         <Route path={"/flash-sale"} component={FlashSale} />
-        <Route path={"/clearance"} component={ClearanceSale} />
+        <Route path={"/clearance"}>{() => <ClearanceSale />}</Route>
+        <Route path={"/last-pair-sale"}>{() => <ClearanceSale lastPair />}</Route>
         <Route path={"/christmas"}>{() => <ClearanceSale xmas />}</Route>
         <Route path={"/shoe-cleaner/play-and-win"} component={PlayAndWin} />
         <Route path={"/shoe-cleaner"} component={ShoeCleaner} />

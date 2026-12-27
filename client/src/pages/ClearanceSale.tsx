@@ -15,7 +15,7 @@ function normalizeSize(s: string): string {
   return isNaN(num) ? n.toUpperCase() : String(num);
 }
 
-export default function ClearanceSale({ xmas = false }: { xmas?: boolean } = {}) {
+export default function ClearanceSale({ xmas = false, lastPair = false }: { xmas?: boolean; lastPair?: boolean } = {}) {
   const [, setLocation] = useLocation();
   const { data: raw, isLoading, error, refetch } = useInventory();
   const { toggle, isWishlisted } = useWishlist();
@@ -36,7 +36,9 @@ export default function ClearanceSale({ xmas = false }: { xmas?: boolean } = {})
     const tick = () => setLeft(Math.max(new Date(eventEnds).getTime() - Date.now(), 0));
     tick(); const t = setInterval(tick, 1000); return () => clearInterval(t);
   }, [eventEnds]);
-  const showEvent = !!eventEnds && left > 0;
+  // The Last Pair Sale lives on its own page (/last-pair-sale); Clearance keeps its
+  // plain header while that campaign runs.
+  const showEvent = !!eventEnds && left > 0 && /last\s*pair/i.test(eventName) === lastPair;
   const two = (n: number) => String(n).padStart(2, "0");
   const cdD = Math.floor(left / 86400000), cdH = Math.floor((left % 86400000) / 3600000),
         cdM = Math.floor((left % 3600000) / 60000), cdS = Math.floor((left % 60000) / 1000);

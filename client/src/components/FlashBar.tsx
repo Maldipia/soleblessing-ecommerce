@@ -49,7 +49,7 @@ export default function FlashBar() {
   // Routes to the Sale page instead of the single-product flash landing.
   const isEvent = !flash.sku && !flash.price && !flash.percent;
   const eventBadge = /12\s*[\/.]\s*12/.test(flash.name) ? "12.12" : /last\s*pair/i.test(flash.name) ? "LAST PAIR" : /year[\s-]*end/i.test(flash.name) ? "YEAR-END" : "BIG";
-  const go = () => setLocation(isEvent ? "/clearance" : "/flash-sale");
+  const go = () => setLocation(isEvent ? (eventBadge === "LAST PAIR" ? "/last-pair-sale" : "/clearance") : "/flash-sale");
   if (location === "/flash-sale") return null; // the landing page has its own hero/countdown
   const flashPrice = flash.price || (flash.origPrice && flash.percent ? Math.floor(flash.origPrice * (100 - flash.percent) / 100) : 0);
 
