@@ -306,11 +306,11 @@ export function OnSaleNow() {
         <button onClick={() => setDeep(true)} className={`px-3.5 py-2 rounded-full text-xs font-bold border ${deep ? "bg-[#0d2430] text-white border-[#0d2430]" : "bg-white text-gray-500 border-gray-200"}`}>-50% and deeper</button>
       </div>
       <div className="bg-white border border-gray-100 rounded-2xl overflow-x-auto">
-        <div className="min-w-[1220px]">
-          <div className="grid grid-cols-[76px_1fr_90px_46px_82px_82px_84px_50px_98px_86px_40px] items-center gap-x-3 px-4 h-9 bg-gray-50/80 text-[9px] font-black uppercase tracking-[.12em] text-gray-400">
+        <div className="min-w-[1180px]">
+          <div className="grid grid-cols-[76px_1fr_90px_46px_82px_82px_96px_98px_86px_40px] items-center gap-x-3 px-4 h-9 bg-gray-50/80 text-[9px] font-black uppercase tracking-[.12em] text-gray-400">
             <span>Code</span><span>Item</span><span>SKU</span><span>Size</span><span className="text-right">SRP</span>
-            <span className="text-right text-[#C9A84C]">Unit Cost</span><span className="text-right">Posted</span><span className="text-right">%</span>
-            <span className="text-right text-[#C9A84C]">Xmas ₱</span><span className="text-right text-[#C9A84C]">Net</span><span className="text-center">✕</span>
+            <span className="text-right text-[#C9A84C]">Unit Cost</span><span className="text-right">Clearance price %</span>
+            <span className="text-right text-[#C9A84C]">Promo price ₱</span><span className="text-right text-[#C9A84C]">Net</span><span className="text-center">✕</span>
           </div>
           {loading && <div className="py-10 text-center text-sm text-gray-400">Loading…</div>}
           {!loading && filtered.slice(0, shown).map((r, i, arr) => {
@@ -324,7 +324,7 @@ export function OnSaleNow() {
             const hype = HYPE_RE.test(r.name || "");
             const url = `/inventory/${encodeURIComponent(r.item_code)}`;
             return (
-            <div key={r.item_code} className={`grid grid-cols-[76px_1fr_90px_46px_82px_82px_84px_50px_98px_86px_40px] items-center gap-x-3 px-4 h-[46px] text-xs ${newGroup ? "border-t-2 border-gray-200" : "border-t border-gray-50"}`}>
+            <div key={r.item_code} className={`grid grid-cols-[76px_1fr_90px_46px_82px_82px_96px_98px_86px_40px] items-center gap-x-3 px-4 h-[46px] text-xs ${newGroup ? "border-t-2 border-gray-200" : "border-t border-gray-50"}`}>
               <a href={url} target="_blank" rel="noopener noreferrer" className="text-[10px] font-black bg-gray-100 text-gray-500 rounded-md px-1 py-0.5 text-center truncate hover:bg-gray-200">{r.item_code}</a>
               <span className="flex items-center gap-1.5 min-w-0">
                 <a href={url} target="_blank" rel="noopener noreferrer" title={r.name} className={`font-extrabold truncate hover:underline ${hype ? "text-[#6D28D9]" : "text-[#0d2430]"}`}>{r.name}</a>
@@ -337,7 +337,6 @@ export function OnSaleNow() {
               <span className="text-gray-500 font-bold truncate">{r.size}</span>
               <span className="text-right font-bold text-gray-400 line-through">{fmt(r.srp)}</span>
               <span className="text-right font-bold text-gray-600">{hasCost ? fmt(r.unit_cost) : "—"}</span>
-              <span className="text-right font-black text-red-600">{fmt(r.selling_price)}</span>
               <span className="text-right font-black text-green-600">-{pct(r)}%</span>
               <span className="text-right">
                 <input inputMode="numeric" value={val} disabled={busy === r.item_code}
@@ -363,7 +362,7 @@ export function OnSaleNow() {
           </div>
         )}
       </div>
-      <p className="text-[10px] text-gray-400 mt-2">Type a <b>Xmas ₱</b> and tab out (or press Enter) — it posts live as the new sale price; <b>Net</b> = Xmas − Unit Cost (red = below cost, asks to confirm). ✕ pulls the pair out of the sale. All changes are logged and reach the website in ~1 minute.</p>
+      <p className="text-[10px] text-gray-400 mt-2">Type a <b>Promo price ₱</b> and tab out (or press Enter) — it posts live as the new sale price; <b>Net</b> = Promo − Unit Cost (red = below cost, asks to confirm). ✕ pulls the pair out of the sale. All changes are logged and reach the website in ~1 minute.</p>
     </div>
   );
 }
