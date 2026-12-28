@@ -291,7 +291,11 @@ export default function AdminDemand() {
                   <tr key={i} className="border-b border-white/[0.04] last:border-0 hover:bg-white/[0.02]">
                     <td className="px-2.5 py-2 text-[12px] text-white/60 whitespace-nowrap">{new Date(e.ph_time).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true })}</td>
                     <td className="px-2.5 py-2"><span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${m.cls}`}>{m.label}</span></td>
-                    <td className="px-2.5 py-2 text-[12.5px] font-semibold text-white whitespace-nowrap">{e.name || (e.event_type === "begin_checkout" ? "— (cart)" : "—")}</td>
+                    <td className="px-2.5 py-2 text-[12.5px] font-semibold whitespace-nowrap">
+                      {(e.name || e.item_code)
+                        ? <a href={`https://www.soleblessingofficial.com/products?search=${encodeURIComponent(e.sku || e.item_code || e.name)}`} target="_blank" rel="noopener noreferrer" title="Open on the website" className="text-white underline underline-offset-2 decoration-white/20 hover:text-[#C9A84C] hover:decoration-[#C9A84C]">{e.name || "—"} ↗</a>
+                        : <span className="text-white">{e.event_type === "begin_checkout" ? "— (cart)" : "—"}</span>}
+                    </td>
                     <td className="px-2.5 py-2 font-mono text-[11px] text-white/40">{e.item_code || "—"}</td>
                     <td className="px-2.5 py-2 text-center">{e.size ? <span className={szPill}>{e.size}</span> : <span className="text-white/25">—</span>}</td>
                     <td className="px-2.5 py-2 text-right tabular-nums text-white/80">{e.price ? peso(e.price) : <span className="text-white/25">—</span>}</td>

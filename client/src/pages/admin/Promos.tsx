@@ -382,9 +382,9 @@ export function OnSaleNow() {
                   className="bg-[#C9A84C] text-[#15202b] rounded-lg px-3 py-1.5 text-[11px] font-black hover:brightness-95 disabled:opacity-40">Apply to {items.length}</button>
               </div>
             </div>
-            <div className="overflow-x-auto"><div className="min-w-[720px]">
-              <div className="grid grid-cols-[82px_58px_88px_98px_120px_62px_92px_44px] items-center gap-x-3 px-4 h-8 bg-gray-50/80 text-[9px] font-black uppercase tracking-[.1em] text-gray-400">
-                <span>Code</span><span>Size</span><span className="text-right">SRP</span><span className="text-right">Clearance ₱</span><span className="text-right text-[#C9A84C]">Countdown Sale ₱</span><span className="text-right">% Off</span><span className="text-right text-[#C9A84C]">Net</span><span className="text-center">✕</span>
+            <div className="overflow-x-auto"><div className="min-w-[780px]">
+              <div className="grid grid-cols-[82px_56px_82px_84px_96px_118px_58px_88px_44px] items-center gap-x-3 px-4 h-8 bg-gray-50/80 text-[9px] font-black uppercase tracking-[.1em] text-gray-400">
+                <span>Code</span><span>Size</span><span className="text-right">SRP</span><span className="text-right text-[#C9A84C]">Unit Cost</span><span className="text-right">Clearance ₱</span><span className="text-right text-[#C9A84C]">Countdown Sale ₱</span><span className="text-right">% Off</span><span className="text-right text-[#C9A84C]">Net</span><span className="text-center">✕</span>
               </div>
               {items.map(r => {
                 const posted = Math.round(r.selling_price / 100);
@@ -397,10 +397,11 @@ export function OnSaleNow() {
                 const sameAsClr = r.selling_price >= clrCent;
                 const rUrl = `/inventory/${encodeURIComponent(r.item_code)}`;
                 return (
-                <div key={r.item_code} className="grid grid-cols-[82px_58px_88px_98px_120px_62px_92px_44px] items-center gap-x-3 px-4 h-[44px] text-xs border-t border-gray-50">
+                <div key={r.item_code} className="grid grid-cols-[82px_56px_82px_84px_96px_118px_58px_88px_44px] items-center gap-x-3 px-4 h-[44px] text-xs border-t border-gray-50">
                   <a href={rUrl} target="_blank" rel="noopener noreferrer" className="text-[10px] font-black bg-gray-100 text-gray-500 rounded-md px-1 py-0.5 text-center truncate hover:bg-gray-200">{r.item_code}</a>
                   <span className="font-bold text-gray-600">{r.size}</span>
                   <span className="text-right font-bold text-gray-400 line-through">{fmt(r.srp)}</span>
+                  <span className="text-right font-bold text-gray-600">{hasCost ? fmt(r.unit_cost) : "—"}</span>
                   <span className="text-right font-black text-[#0d2430]">{fmt(clrCent)}</span>
                   <span className="text-right">
                     <input inputMode="numeric" value={val} disabled={busy === r.item_code}
